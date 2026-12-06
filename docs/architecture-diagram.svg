@@ -1,0 +1,150 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 660" width="1100" height="660" role="img" aria-label="DocPulse Document Q&A RAG System Architecture Diagram">
+  <defs>
+    <style>
+      .bg { fill: #080808; }
+      .panel { fill: #111111; stroke: #2b2b2b; stroke-width: 1.5; rx: 14; }
+      .panel-accent { fill: #15140d; stroke: #facc15; stroke-width: 2; rx: 14; }
+      .box { fill: #191919; stroke: #3a3a3a; stroke-width: 1.5; rx: 10; }
+      .box-y { fill: #1d1a0b; stroke: #facc15; stroke-width: 1.75; rx: 10; }
+      .title { fill: #facc15; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size: 22px; font-weight: 700; }
+      .subtitle { fill: #a3a3a3; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size: 13px; }
+      .section { fill: #facc15; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size: 13px; font-weight: 700; letter-spacing: 0.08em; }
+      .label { fill: #fafafa; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size: 14px; font-weight: 600; }
+      .small { fill: #a3a3a3; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size: 12px; }
+      .arrow { stroke: #facc15; stroke-width: 2; fill: none; marker-end: url(#arrowhead); }
+      .arrow-muted { stroke: #737373; stroke-width: 1.75; fill: none; stroke-dasharray: 5 4; marker-end: url(#arrowhead-muted); }
+    </style>
+    <marker id="arrowhead" markerWidth="9" markerHeight="7" refX="8" refY="3.5" orient="auto">
+      <polygon points="0 0, 9 3.5, 0 7" fill="#facc15" />
+    </marker>
+    <marker id="arrowhead-muted" markerWidth="9" markerHeight="7" refX="8" refY="3.5" orient="auto">
+      <polygon points="0 0, 9 3.5, 0 7" fill="#737373" />
+    </marker>
+  </defs>
+
+  <rect class="bg" width="1100" height="660" />
+
+  <!-- Header -->
+  <text x="40" y="46" class="title">DocPulse — Document Q&amp;A (RAG) Architecture</text>
+  <text x="40" y="68" class="subtitle">Track B (ALTA Builder 30) • Input → Processing → Grounded Output with Source Citations</text>
+
+  <!-- Client Tier -->
+  <rect x="40" y="96" width="230" height="520" class="panel" />
+  <text x="60" y="126" class="section">1. CLIENT (REACT + VITE)</text>
+
+  <rect x="60" y="150" width="190" height="72" class="box" />
+  <text x="76" y="180" class="label">Auth Screens</text>
+  <text x="76" y="200" class="small">JWT Login / Signup (Track A)</text>
+
+  <rect x="60" y="246" width="190" height="86" class="box-y" />
+  <text x="76" y="276" class="label">PDF Upload &amp; Docs List</text>
+  <text x="76" y="296" class="small">Upload PDFs / plain text,</text>
+  <text x="76" y="313" class="small">view indexed documents</text>
+
+  <rect x="60" y="356" width="190" height="96" class="box-y" />
+  <text x="76" y="386" class="label">RAG Chat Screen</text>
+  <text x="76" y="406" class="small">Ask questions, loading states,</text>
+  <text x="76" y="423" class="small">answers + page/chunk citations</text>
+
+  <rect x="60" y="476" width="190" height="82" class="box" />
+  <text x="76" y="506" class="label">History View</text>
+  <text x="76" y="526" class="small">Saved sessions &amp; past Q&amp;A</text>
+
+  <!-- API Gateway & Guardrails -->
+  <rect x="315" y="96" width="220" height="520" class="panel" />
+  <text x="335" y="126" class="section">2. EXPRESS REST API</text>
+
+  <rect x="335" y="150" width="180" height="72" class="box" />
+  <text x="351" y="180" class="label">JWT Auth Middleware</text>
+  <text x="351" y="200" class="small">Verify Bearer token &amp; userId</text>
+
+  <rect x="335" y="246" width="180" height="86" class="box" />
+  <text x="351" y="276" class="label">Validation &amp; Guardrails</text>
+  <text x="351" y="296" class="small">File type/size cap, rate limit,</text>
+  <text x="351" y="313" class="small">prompt-injection checks</text>
+
+  <rect x="335" y="356" width="180" height="96" class="box" />
+  <text x="351" y="386" class="label">Response Cache &amp; Logs</text>
+  <text x="351" y="406" class="small">Cache repeated queries,</text>
+  <text x="351" y="423" class="small">log token &amp; cost usage</text>
+
+  <rect x="335" y="476" width="180" height="82" class="box" />
+  <text x="351" y="506" class="label">Timeouts &amp; Errors</text>
+  <text x="351" y="526" class="small">Clean JSON errors &amp; aborts</text>
+
+  <!-- Core AI Pipeline -->
+  <rect x="580" y="96" width="480" height="310" class="panel-accent" />
+  <text x="600" y="126" class="section">3. CORE AI PIPELINE (INGESTION + RETRIEVAL)</text>
+
+  <!-- Ingestion row -->
+  <rect x="600" y="148" width="132" height="76" class="box" />
+  <text x="614" y="176" class="label">PDF Parser</text>
+  <text x="614" y="196" class="small">Extract clean text</text>
+  <text x="614" y="211" class="small">+ page numbers</text>
+
+  <rect x="754" y="148" width="132" height="76" class="box" />
+  <text x="768" y="176" class="label">Text Chunker</text>
+  <text x="768" y="196" class="small">Split with overlap</text>
+  <text x="768" y="211" class="small">+ chunk metadata</text>
+
+  <rect x="908" y="148" width="132" height="76" class="box-y" />
+  <text x="922" y="176" class="label">Embeddings API</text>
+  <text x="922" y="196" class="small">Generate vectors</text>
+  <text x="922" y="211" class="small">for each chunk</text>
+
+  <!-- Query row -->
+  <rect x="600" y="294" width="132" height="86" class="box" />
+  <text x="614" y="322" class="label">Query Embedder</text>
+  <text x="614" y="342" class="small">Embed user</text>
+  <text x="614" y="357" class="small">question</text>
+
+  <rect x="754" y="294" width="132" height="86" class="box" />
+  <text x="768" y="322" class="label">Top-K Retriever</text>
+  <text x="768" y="342" class="small">Cosine similarity</text>
+  <text x="768" y="357" class="small">over user docs</text>
+
+  <rect x="908" y="294" width="132" height="86" class="box-y" />
+  <text x="922" y="322" class="label">Grounded LLM</text>
+  <text x="922" y="342" class="small">JSON answer +</text>
+  <text x="922" y="357" class="small">page citations</text>
+
+  <!-- Data & Storage Tier -->
+  <rect x="580" y="430" width="480" height="186" class="panel" />
+  <text x="600" y="460" class="section">4. DATA &amp; VECTOR STORAGE (MONGODB ATLAS)</text>
+
+  <rect x="600" y="482" width="136" height="104" class="box" />
+  <text x="614" y="510" class="label">Users &amp; Sessions</text>
+  <text x="614" y="530" class="small">Auth credentials,</text>
+  <text x="614" y="546" class="small">chat history &amp;</text>
+  <text x="614" y="562" class="small">citations</text>
+
+  <rect x="752" y="482" width="144" height="104" class="box-y" />
+  <text x="766" y="510" class="label">Documents &amp; Chunks</text>
+  <text x="766" y="530" class="small">Page text, chunkId,</text>
+  <text x="766" y="546" class="small">embedding vector,</text>
+  <text x="766" y="562" class="small">owner userId</text>
+
+  <rect x="912" y="482" width="128" height="104" class="box" />
+  <text x="926" y="510" class="label">Usage &amp; Cache</text>
+  <text x="926" y="530" class="small">Token counts,</text>
+  <text x="926" y="546" class="small">latency &amp; cached</text>
+  <text x="926" y="562" class="small">Q&amp;A responses</text>
+
+  <!-- Arrows -->
+  <path d="M 250 186 L 335 186" class="arrow" />
+  <path d="M 250 289 L 335 289" class="arrow" />
+  <path d="M 250 404 L 335 404" class="arrow" />
+  <path d="M 250 517 L 335 517" class="arrow-muted" />
+
+  <path d="M 515 276 L 560 276 L 560 186 L 600 186" class="arrow" />
+  <path d="M 515 390 L 560 390 L 560 337 L 600 337" class="arrow" />
+
+  <path d="M 732 186 L 754 186" class="arrow" />
+  <path d="M 886 186 L 908 186" class="arrow" />
+  <path d="M 974 224 L 974 252 L 824 252 L 824 482" class="arrow" />
+
+  <path d="M 732 337 L 754 337" class="arrow" />
+  <path d="M 886 337 L 908 337" class="arrow" />
+  <path d="M 820 482 L 820 380" class="arrow-muted" />
+  <path d="M 974 380 L 974 414 L 548 414 L 548 424 L 250 424" class="arrow" />
+</svg>
