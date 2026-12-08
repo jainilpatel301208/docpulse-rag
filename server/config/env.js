@@ -1,0 +1,111 @@
+const LLM_PROVIDER_PRESETS = {
+  gemini: {
+    wireFormat: 'gemini',
+    baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+    model: 'gemini-2.0-flash',
+  },
+  openai: {
+    wireFormat: 'openai',
+    baseUrl: 'https://api.openai.com/v1',
+    model: 'gpt-4o-mini',
+  },
+  groq: {
+    wireFormat: 'openai',
+    baseUrl: 'https://api.groq.com/openai/v1',
+    model: 'llama-3.3-70b-versatile',
+  },
+  openrouter: {
+    wireFormat: 'openai',
+    baseUrl: 'https://openrouter.ai/api/v1',
+    model: 'openai/gpt-4o-mini',
+  },
+};
+
+const DEFAULT_LLM_TIMEOUT_MS = 20000;
+const MIN_LLM_TIMEOUT_MS = 1000;
+const MAX_LLM_TIMEOUT_MS = 60000;
+
+/**
+ * Resolves server-side LLM configuration from environment variables.
+ * Keeps LLM_API_KEY strictly on the backend and applies safe defaults and bounds.
+ */
+export function getLlmConfig(env = process.env) {
+  const rawProvider = typeof env.LLM_PROVIDER === 'string' ? env.LLM_PROVIDER.trim().toLowerCase() : '';
+  const provider = rawProvider && LLM_PROVIDER_PRESETS[rawProvider] ? rawProvider : 'gemini';
+  const preset = LLM_PROVIDER_PRESETS[provider];
+
+  const apiKey = typeof env.LLM_API_KEY === 'string' ? env.LLM_API_KEY.trim() : '';
+  const rawBaseUrl = typeof env.LLM_BASE_URL === 'string' ? env.LLM_BASE_URL.trim() : '';
+  const baseUrl = (rawBaseUrl || preset.baseUrl).replace(/\/+$/, '');
+  const rawModel = typeof env.LLM_MODEL === 'string' ? env.LLM_MODEL.trim() : '';
+  const model = rawModel || preset.model;
+
+  const parsedTimeout = Number(env.LLM_TIMEOUT_MS);
+  const timeoutMs = Number.isFinite(parsedTimeout)
+    ? Math.min(Math.max(Math.trunc(parsedTimeout), MIN_LLM_TIMEOUT_MS), MAX_LLM_TIMEOUT_MS)
+    : DEFAULT_LLM_TIMEOUT_MS;
+
+  return {
+    provider,
+    wireFormat: preset.wireFormat,
+    apiKey,
+    baseUrl,
+    model,
+    timeoutMs,
+    configured: Boolean(apiKey),
+  };
+}
+
+/**
+ * Parses comma-separated CLIENT_URL origins and normalizes trailing slashes.
+ * Returns null when unrestricted (development/test default).
+ */
+export function getAllowedOrigins(rawClientUrl = process.env.CLIENT_URL) {
+  if (!rawClientUrl || typeof rawClientUrl !== 'string') {
+    return null;
+  }
+
+  const list = rawClientUrl
+    .split(',')
+    .map((origin) => origin.trim().replace(/\/$/, ''))
+    .filter(Boolean);
+
+  if (list.length === 0 || list.includes('*')) {
+    return null;
+  }
+
+  return list;
+}
+
+function originPatternToRegex(pattern) {
+  const escaped = pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&');
+  const regexBody = escaped.replace(/\*/g, '[a-zA-Z0-9.-]+');
+  return new RegExp(`^${regexBody}$`, 'i');
+}
+
+export function isOriginAllowed(origin, allowedOrigins = getAllowedOrigins()) {
+  if (!origin) return true;
+  if (!allowedOrigins) return true;
+  const normalized = String(origin).trim().replace(/\/$/, '');
+  return allowedOrigins.some((entry) => {
+    if (entry === normalized) return true;
+    if (entry.includes('*')) {
+      return originPatternToRegex(entry).test(normalized);
+    }
+    return false;
+  });
+}
+
+export function createCorsOptions() {
+  const allowedOrigins = getAllowedOrigins();
+  return {
+    origin(origin, callback) {
+      if (isOriginAllowed(origin, allowedOrigins)) {
+        return callback(null, true);
+      }
+      return callback(new Error(`CORS blocked origin: ${origin}`));
+    },
+    credentials: true,
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  };
+}

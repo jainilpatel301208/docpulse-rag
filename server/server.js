@@ -1,0 +1,46 @@
+import express from 'express';
+import dotenv from 'dotenv';
+import cors from 'cors';
+import { createCorsOptions } from './config/env.js';
+import healthRoutes from './routes/healthRoutes.js';
+import aiRoutes from './routes/aiRoutes.js';
+import { notFound, errorHandler } from './middlewares/errorHandler.js';
+
+dotenv.config();
+
+const app = express();
+app.set('trust proxy', 1);
+
+app.use(cors(createCorsOptions()));
+app.use(express.json({ limit: '1mb' }));
+
+app.get('/', (_req, res) => {
+  res.status(200).json({
+    name: 'DocPulse API',
+    description: 'Document Q&A (RAG) backend with grounded source citations',
+    version: '1.0.0',
+    endpoints: {
+      health: 'GET /health',
+      aiTest: 'POST /api/ai/test',
+    },
+  });
+});
+
+app.use('/', healthRoutes);
+app.use('/api/ai', aiRoutes);
+
+app.use(notFound);
+app.use(errorHandler);
+
+const PORT = process.env.PORT || 5002;
+
+if (process.env.NODE_ENV !== 'test') {
+  app.listen(PORT, () => {
+    console.log(
+      `[DocPulse Server] Running on http://localhost:${PORT} in ${process.env.NODE_ENV || 'development'} mode`
+    );
+  });
+}
+
+export { app };
+export default app;
