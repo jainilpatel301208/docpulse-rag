@@ -22,6 +22,7 @@ app.get('/', (_req, res) => {
     endpoints: {
       health: 'GET /health',
       aiTest: 'POST /api/ai/test',
+      promptTest: 'POST /api/ai/prompt-test',
     },
   });
 });

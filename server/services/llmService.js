@@ -23,13 +23,28 @@ export function redactSecrets(text, apiKey = '') {
   return sanitized.replace(/Bearer\s+[A-Za-z0-9._-]+/gi, 'Bearer [REDACTED]');
 }
 
-function buildGeminiRequest({ baseUrl, apiKey, model, prompt, systemPrompt, maxTokens, temperature }) {
+function buildGeminiRequest({
+  baseUrl,
+  apiKey,
+  model,
+  prompt,
+  systemPrompt,
+  maxTokens,
+  temperature,
+  jsonMode = false,
+}) {
+  const generationConfig = {
+    maxOutputTokens: maxTokens,
+    temperature,
+  };
+
+  if (jsonMode) {
+    generationConfig.responseMimeType = 'application/json';
+  }
+
   const body = {
     contents: [{ role: 'user', parts: [{ text: prompt }] }],
-    generationConfig: {
-      maxOutputTokens: maxTokens,
-      temperature,
-    },
+    generationConfig,
   };
 
   if (systemPrompt) {
@@ -46,12 +61,32 @@ function buildGeminiRequest({ baseUrl, apiKey, model, prompt, systemPrompt, maxT
   };
 }
 
-function buildOpenAiRequest({ baseUrl, apiKey, model, prompt, systemPrompt, maxTokens, temperature }) {
+function buildOpenAiRequest({
+  baseUrl,
+  apiKey,
+  model,
+  prompt,
+  systemPrompt,
+  maxTokens,
+  temperature,
+  jsonMode = false,
+}) {
   const messages = [];
   if (systemPrompt) {
     messages.push({ role: 'system', content: systemPrompt });
   }
   messages.push({ role: 'user', content: prompt });
+
+  const body = {
+    model,
+    messages,
+    max_tokens: maxTokens,
+    temperature,
+  };
+
+  if (jsonMode) {
+    body.response_format = { type: 'json_object' };
+  }
 
   return {
     url: `${baseUrl}/chat/completions`,
@@ -59,12 +94,7 @@ function buildOpenAiRequest({ baseUrl, apiKey, model, prompt, systemPrompt, maxT
       'Content-Type': 'application/json',
       Authorization: `Bearer ${apiKey}`,
     },
-    body: {
-      model,
-      messages,
-      max_tokens: maxTokens,
-      temperature,
-    },
+    body,
   };
 }
 
@@ -127,6 +157,7 @@ export async function callLlm(
     maxTokens = 256,
     temperature = 0.2,
     timeoutMs,
+    jsonMode = false,
   },
   { fetchImpl = globalThis.fetch, config: overrideConfig } = {}
 ) {
@@ -159,6 +190,7 @@ export async function callLlm(
     systemPrompt: systemPrompt ? systemPrompt.trim() : '',
     maxTokens,
     temperature,
+    jsonMode: Boolean(jsonMode),
   });
 
   const controller = new AbortController();
