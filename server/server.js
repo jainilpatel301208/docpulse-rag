@@ -12,7 +12,7 @@ const app = express();
 app.set('trust proxy', 1);
 
 app.use(cors(createCorsOptions()));
-app.use(express.json({ limit: '1mb' }));
+app.use(express.json({ limit: '256kb' }));
 
 app.get('/', (_req, res) => {
   res.status(200).json({
@@ -23,6 +23,7 @@ app.get('/', (_req, res) => {
       health: 'GET /health',
       aiTest: 'POST /api/ai/test',
       promptTest: 'POST /api/ai/prompt-test',
+      parseDocument: 'POST /api/ai/documents/parse',
     },
   });
 });

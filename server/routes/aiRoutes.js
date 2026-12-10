@@ -1,9 +1,15 @@
 import express from 'express';
-import { runLlmTest, testStructuredPrompt } from '../controllers/aiController.js';
+import { handleDocumentUpload } from '../middlewares/uploadMiddleware.js';
+import {
+  parseDocument,
+  runLlmTest,
+  testStructuredPrompt,
+} from '../controllers/aiController.js';
 
 const router = express.Router();
 
 router.post('/test', runLlmTest);
 router.post('/prompt-test', testStructuredPrompt);
+router.post('/documents/parse', handleDocumentUpload, parseDocument);
 
 export default router;
