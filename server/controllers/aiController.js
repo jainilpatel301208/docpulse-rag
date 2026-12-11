@@ -5,7 +5,13 @@ import {
   parseDocumentFile,
   parsePlainTextInput,
 } from '../services/documentParserService.js';
-import { validateLlmPromptInput, validatePromptTestInput } from '../utils/validation.js';
+import { ChunkingError } from '../services/chunkingService.js';
+import { runChunkAndEmbedPipeline } from '../services/ingestionPipelineService.js';
+import {
+  validateLlmPromptInput,
+  validatePipelinePart1Options,
+  validatePromptTestInput,
+} from '../utils/validation.js';
 
 const DOCPULSE_SYSTEM_PROMPT =
   'You are DocPulse, a concise Document Q&A assistant. Respond clearly in plain text.';
@@ -139,6 +145,96 @@ export const parseDocument = async (req, res, next) => {
     });
   } catch (error) {
     if (error instanceof DocumentParseError) {
+      return res.status(error.statusCode).json({
+        success: false,
+        code: error.code,
+        message: error.message,
+      });
+    }
+    return next(error);
+  }
+};
+
+/**
+ * @desc   Run Part 1 of the RAG pipeline (parse -> chunk -> embed) on uploaded file, text, or pages
+ * @route  POST /api/ai/pipeline/chunk-embed
+ * @access Public (Day 20 pipeline stage; Track A JWT auth added in Day 23)
+ */
+export const runPipelinePart1 = async (req, res, next) => {
+  try {
+    const { data: options, error } = validatePipelinePart1Options(req.body);
+    if (error) {
+      return res.status(400).json({
+        success: false,
+        code: 'INVALID_PIPELINE_INPUT',
+        message: error,
+      });
+    }
+
+    const body = req.body || {};
+    const hasFile = Boolean(req.file);
+    const hasText = body.text !== undefined;
+    const hasPages = Array.isArray(options.pages);
+    const inputSourceCount = [hasFile, hasText, hasPages].filter(Boolean).length;
+
+    if (inputSourceCount > 1) {
+      return res.status(400).json({
+        success: false,
+        code: 'AMBIGUOUS_INPUT',
+        message: 'Provide only one of: uploaded file, "text", or "pages".',
+      });
+    }
+
+    if (inputSourceCount === 0) {
+      return res.status(400).json({
+        success: false,
+        code: 'MISSING_INPUT',
+        message: 'Please provide a file upload (.pdf, .txt, .md), a "text" string, or a "pages" array.',
+      });
+    }
+
+    const parsedDocument = hasFile
+      ? await parseDocumentFile(req.file, { title: body.title })
+      : null;
+
+    const result = await runChunkAndEmbedPipeline({
+      parsedDocument,
+      text: body.text,
+      title: body.title,
+      pages: options.pages,
+      chunkSize: options.chunkSize,
+      chunkOverlap: options.chunkOverlap,
+    });
+
+    const formattedChunks = result.chunks.map((chunk) => ({
+      chunkId: chunk.chunkId,
+      chunkIndex: chunk.chunkIndex,
+      pageNumber: chunk.pageNumber,
+      documentTitle: chunk.documentTitle,
+      charCount: chunk.charCount,
+      wordCount: chunk.wordCount,
+      content: chunk.content,
+      embeddingDimensions: chunk.embeddingDimensions,
+      embeddingPreview: chunk.embedding.slice(0, 6),
+      ...(options.includeVectors ? { embedding: chunk.embedding } : {}),
+    }));
+
+    return res.status(200).json({
+      success: true,
+      message: 'Document chunked and embedded successfully.',
+      data: {
+        document: result.document,
+        chunking: result.chunking,
+        embedding: result.embedding,
+        chunks: formattedChunks,
+      },
+    });
+  } catch (error) {
+    if (
+      error instanceof DocumentParseError ||
+      error instanceof ChunkingError ||
+      error instanceof LlmServiceError
+    ) {
       return res.status(error.statusCode).json({
         success: false,
         code: error.code,

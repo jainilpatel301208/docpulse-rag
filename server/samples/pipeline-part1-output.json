@@ -1,0 +1,212 @@
+{
+  "generatedAt": "2026-12-11T07:04:33.833Z",
+  "mode": "mock",
+  "provider": "mock",
+  "model": "mock-hashed-embedding-v1",
+  "documentCount": 2,
+  "totalChunks": 8,
+  "documents": [
+    {
+      "id": "doc-01-architecture-guide",
+      "title": "docpulse-architecture-guide.md",
+      "pageCount": 2,
+      "chunking": {
+        "chunkSize": 320,
+        "chunkOverlap": 60,
+        "totalChunks": 4
+      },
+      "embedding": {
+        "chunkCount": 4,
+        "dimensions": 64,
+        "model": "mock-hashed-embedding-v1",
+        "provider": "mock",
+        "usage": {
+          "promptTokens": 0,
+          "totalTokens": 0
+        },
+        "latencyMs": 0
+      },
+      "sampleQuery": "How does DocPulse split extracted PDF text into chunks and preserve page numbers?",
+      "topSimilarityPreview": {
+        "chunkId": "C2",
+        "pageNumber": 2,
+        "similarity": 0.4196
+      },
+      "chunks": [
+        {
+          "chunkId": "C1",
+          "chunkIndex": 0,
+          "pageNumber": 1,
+          "charCount": 291,
+          "wordCount": 41,
+          "contentPreview": "DocPulse is a Document Q&A Retrieval-Augmented Generation (RAG) workspace built with Ex...",
+          "embeddingDimensions": 64,
+          "vectorNorm": 0.999999,
+          "embeddingPreview": [
+            0,
+            -0.147043,
+            0,
+            -0.147043,
+            0.147043,
+            0
+          ]
+        },
+        {
+          "chunkId": "C2",
+          "chunkIndex": 1,
+          "pageNumber": 2,
+          "charCount": 202,
+          "wordCount": 28,
+          "contentPreview": "During the chunking stage, each non-empty page is split independently into overlapping ...",
+          "embeddingDimensions": 64,
+          "vectorNorm": 0.999998,
+          "embeddingPreview": [
+            0.104828,
+            -0.209657,
+            0,
+            0,
+            0.104828,
+            0
+          ]
+        },
+        {
+          "chunkId": "C3",
+          "chunkIndex": 2,
+          "pageNumber": 2,
+          "charCount": 254,
+          "wordCount": 31,
+          "contentPreview": "overlap at natural paragraph, sentence, or word boundaries. Keeping page boundaries int...",
+          "embeddingDimensions": 64,
+          "vectorNorm": 0.999999,
+          "embeddingPreview": [
+            0.188144,
+            -0.188144,
+            0.094072,
+            0,
+            0.188144,
+            0
+          ]
+        },
+        {
+          "chunkId": "C4",
+          "chunkIndex": 3,
+          "pageNumber": 2,
+          "charCount": 232,
+          "wordCount": 33,
+          "contentPreview": "and document title metadata for verifiable citations. After chunking, each segment is c...",
+          "embeddingDimensions": 64,
+          "vectorNorm": 1.000001,
+          "embeddingPreview": [
+            0.170872,
+            -0.085436,
+            0.170872,
+            0,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "id": "doc-02-security-and-auth-spec",
+      "title": "security-and-auth-spec.md",
+      "pageCount": 2,
+      "chunking": {
+        "chunkSize": 300,
+        "chunkOverlap": 50,
+        "totalChunks": 4
+      },
+      "embedding": {
+        "chunkCount": 4,
+        "dimensions": 64,
+        "model": "mock-hashed-embedding-v1",
+        "provider": "mock",
+        "usage": {
+          "promptTokens": 0,
+          "totalTokens": 0
+        },
+        "latencyMs": 1
+      },
+      "sampleQuery": "How are API keys protected and how does JWT scoping isolate user documents?",
+      "topSimilarityPreview": {
+        "chunkId": "C1",
+        "pageNumber": 1,
+        "similarity": 0.5506
+      },
+      "chunks": [
+        {
+          "chunkId": "C1",
+          "chunkIndex": 0,
+          "pageNumber": 1,
+          "charCount": 205,
+          "wordCount": 31,
+          "contentPreview": "All LLM and embedding provider credentials such as LLM_API_KEY and EMBEDDING_API_KEY re...",
+          "embeddingDimensions": 64,
+          "vectorNorm": 1.000001,
+          "embeddingPreview": [
+            0.224231,
+            0,
+            0,
+            0,
+            0.149487,
+            -0.149487
+          ]
+        },
+        {
+          "chunkId": "C2",
+          "chunkIndex": 1,
+          "pageNumber": 1,
+          "charCount": 168,
+          "wordCount": 22,
+          "contentPreview": "client bundle or committed to version control. Any upstream provider error messages are...",
+          "embeddingDimensions": 64,
+          "vectorNorm": 1.000001,
+          "embeddingPreview": [
+            0.113961,
+            0,
+            0,
+            0,
+            0.227921,
+            -0.227921
+          ]
+        },
+        {
+          "chunkId": "C3",
+          "chunkIndex": 2,
+          "pageNumber": 2,
+          "charCount": 164,
+          "wordCount": 24,
+          "contentPreview": "Authenticated endpoints reuse Track A JWT bearer token middleware so every uploaded doc...",
+          "embeddingDimensions": 64,
+          "vectorNorm": 0.999999,
+          "embeddingPreview": [
+            0,
+            -0.111111,
+            0.333333,
+            0,
+            0.111111,
+            0
+          ]
+        },
+        {
+          "chunkId": "C4",
+          "chunkIndex": 3,
+          "pageNumber": 2,
+          "charCount": 233,
+          "wordCount": 35,
+          "contentPreview": "and usage log is isolated by req.user._id. When a user deletes a document, the backend ...",
+          "embeddingDimensions": 64,
+          "vectorNorm": 1.000001,
+          "embeddingPreview": [
+            0.084819,
+            -0.169638,
+            0.169638,
+            -0.084819,
+            0.084819,
+            0
+          ]
+        }
+      ]
+    }
+  ]
+}

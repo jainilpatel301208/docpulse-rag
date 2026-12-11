@@ -1,0 +1,38 @@
+[
+  {
+    "id": "doc-01-architecture-guide",
+    "title": "docpulse-architecture-guide.md",
+    "sourceType": "markdown",
+    "chunkSize": 320,
+    "chunkOverlap": 60,
+    "sampleQuery": "How does DocPulse split extracted PDF text into chunks and preserve page numbers?",
+    "pages": [
+      {
+        "pageNumber": 1,
+        "text": "DocPulse is a Document Q&A Retrieval-Augmented Generation (RAG) workspace built with Express, MongoDB Atlas, and React. Its ingestion pipeline extracts clean page-indexed text from PDF, plain text, and Markdown files while rejecting empty, binary, encrypted, or oversized uploads above 5 MB."
+      },
+      {
+        "pageNumber": 2,
+        "text": "During the chunking stage, each non-empty page is split independently into overlapping segments of roughly 600 characters with a 100-character overlap at natural paragraph, sentence, or word boundaries. Keeping page boundaries intact guarantees that every chunk preserves its authoritative pageNumber, sequential chunkIndex, character offsets, and document title metadata for verifiable citations. After chunking, each segment is converted into a dense vector embedding via the server-side embeddings API so semantically related passages can be retrieved by cosine similarity."
+      }
+    ]
+  },
+  {
+    "id": "doc-02-security-and-auth-spec",
+    "title": "security-and-auth-spec.md",
+    "sourceType": "markdown",
+    "chunkSize": 300,
+    "chunkOverlap": 50,
+    "sampleQuery": "How are API keys protected and how does JWT scoping isolate user documents?",
+    "pages": [
+      {
+        "pageNumber": 1,
+        "text": "All LLM and embedding provider credentials such as LLM_API_KEY and EMBEDDING_API_KEY remain strictly on the Express backend and are never exposed to the React client bundle or committed to version control. Any upstream provider error messages are scrubbed through redactSecrets before returning normalized HTTP error responses."
+      },
+      {
+        "pageNumber": 2,
+        "text": "Authenticated endpoints reuse Track A JWT bearer token middleware so every uploaded document, chunk vector, chat session, and usage log is isolated by req.user._id. When a user deletes a document, the backend verifies ownership and cascade-deletes all associated chunk embeddings from MongoDB so stale vectors never leak into future RAG retrieval queries."
+      }
+    ]
+  }
+]

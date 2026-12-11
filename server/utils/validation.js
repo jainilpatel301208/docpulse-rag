@@ -109,3 +109,65 @@ export function validatePromptTestInput(body) {
     },
   };
 }
+
+/**
+ * Validates JSON/multipart parameters for Day 20 chunk + embed pipeline preview.
+ */
+export function validatePipelinePart1Options(body = {}) {
+  if (body !== undefined && (typeof body !== 'object' || body === null || Array.isArray(body))) {
+    return { error: 'Request body must be a JSON object or multipart/form-data.' };
+  }
+
+  const rawChunkSize = body.chunkSize;
+  let chunkSize = 600;
+  if (rawChunkSize !== undefined && rawChunkSize !== '') {
+    const parsed = typeof rawChunkSize === 'string' ? Number(rawChunkSize) : rawChunkSize;
+    if (!Number.isInteger(parsed) || parsed < 100 || parsed > 2000) {
+      return { error: 'chunkSize must be an integer between 100 and 2000.' };
+    }
+    chunkSize = parsed;
+  }
+
+  const rawChunkOverlap = body.chunkOverlap;
+  let chunkOverlap = 100;
+  if (rawChunkOverlap !== undefined && rawChunkOverlap !== '') {
+    const parsed = typeof rawChunkOverlap === 'string' ? Number(rawChunkOverlap) : rawChunkOverlap;
+    if (!Number.isInteger(parsed) || parsed < 0 || parsed >= chunkSize) {
+      return { error: 'chunkOverlap must be a non-negative integer strictly less than chunkSize.' };
+    }
+    chunkOverlap = parsed;
+  }
+
+  const includeVectors =
+    body.includeVectors === true || body.includeVectors === 'true';
+
+  if (body.pages !== undefined) {
+    if (!Array.isArray(body.pages) || body.pages.length === 0) {
+      return { error: 'pages must be a non-empty array of page objects.' };
+    }
+    if (body.pages.length > 50) {
+      return { error: 'pages cannot exceed 50 items per request.' };
+    }
+    for (let i = 0; i < body.pages.length; i += 1) {
+      const page = body.pages[i];
+      if (!page || typeof page !== 'object' || Array.isArray(page)) {
+        return { error: `Page at index ${i} must be an object.` };
+      }
+      if (typeof page.text !== 'string' || !page.text.trim()) {
+        return { error: `Page at index ${i} must include non-empty text.` };
+      }
+      if (page.pageNumber !== undefined && (!Number.isInteger(page.pageNumber) || page.pageNumber < 1)) {
+        return { error: `Page at index ${i} pageNumber must be a positive integer.` };
+      }
+    }
+  }
+
+  return {
+    data: {
+      chunkSize,
+      chunkOverlap,
+      includeVectors,
+      pages: body.pages,
+    },
+  };
+}

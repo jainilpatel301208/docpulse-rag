@@ -3,21 +3,25 @@ const LLM_PROVIDER_PRESETS = {
     wireFormat: 'gemini',
     baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
     model: 'gemini-2.0-flash',
+    embeddingModel: 'gemini-embedding-001',
   },
   openai: {
     wireFormat: 'openai',
     baseUrl: 'https://api.openai.com/v1',
     model: 'gpt-4o-mini',
+    embeddingModel: 'text-embedding-3-small',
   },
   groq: {
     wireFormat: 'openai',
     baseUrl: 'https://api.groq.com/openai/v1',
     model: 'llama-3.3-70b-versatile',
+    embeddingModel: '',
   },
   openrouter: {
     wireFormat: 'openai',
     baseUrl: 'https://openrouter.ai/api/v1',
     model: 'openai/gpt-4o-mini',
+    embeddingModel: 'openai/text-embedding-3-small',
   },
 };
 
@@ -53,6 +57,39 @@ export function getLlmConfig(env = process.env) {
     model,
     timeoutMs,
     configured: Boolean(apiKey),
+  };
+}
+
+/**
+ * Resolves server-side embedding configuration from environment variables.
+ * Falls back to the configured LLM provider/key unless EMBEDDING_* overrides are set.
+ */
+export function getEmbeddingConfig(env = process.env) {
+  const llmConfig = getLlmConfig(env);
+  const rawProvider =
+    typeof env.EMBEDDING_PROVIDER === 'string' ? env.EMBEDDING_PROVIDER.trim().toLowerCase() : '';
+  const provider = rawProvider && LLM_PROVIDER_PRESETS[rawProvider] ? rawProvider : llmConfig.provider;
+  const preset = LLM_PROVIDER_PRESETS[provider];
+
+  const rawApiKey = typeof env.EMBEDDING_API_KEY === 'string' ? env.EMBEDDING_API_KEY.trim() : '';
+  const apiKey = rawApiKey || llmConfig.apiKey;
+
+  const rawBaseUrl = typeof env.EMBEDDING_BASE_URL === 'string' ? env.EMBEDDING_BASE_URL.trim() : '';
+  const baseUrl = (
+    rawBaseUrl || (provider === llmConfig.provider ? llmConfig.baseUrl : preset.baseUrl)
+  ).replace(/\/+$/, '');
+
+  const rawModel = typeof env.EMBEDDING_MODEL === 'string' ? env.EMBEDDING_MODEL.trim() : '';
+  const model = rawModel || preset.embeddingModel;
+
+  return {
+    provider,
+    wireFormat: preset.wireFormat,
+    apiKey,
+    baseUrl,
+    model,
+    timeoutMs: llmConfig.timeoutMs,
+    configured: Boolean(apiKey && model),
   };
 }
 

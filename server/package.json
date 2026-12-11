@@ -8,7 +8,8 @@
     "start": "node server.js",
     "dev": "node --watch server.js",
     "test": "NODE_ENV=test node --test",
-    "eval:prompt": "node scripts/runPromptSamples.js"
+    "eval:prompt": "node scripts/runPromptSamples.js",
+    "pipeline:part1": "node scripts/runPipelinePart1Sample.js"
   },
   "keywords": [
     "rag",
