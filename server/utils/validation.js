@@ -171,3 +171,130 @@ export function validatePipelinePart1Options(body = {}) {
     },
   };
 }
+
+function parseOptionalNumber(rawValue) {
+  if (rawValue === undefined || rawValue === '') return undefined;
+  return typeof rawValue === 'string' ? Number(rawValue) : rawValue;
+}
+
+/**
+ * Validates JSON or multipart/form-data parameters for the Day 21 full RAG pipeline endpoint.
+ */
+export function validateRagPipelineInput(body = {}) {
+  const part1 = validatePipelinePart1Options(body);
+  if (part1.error) {
+    return { error: part1.error };
+  }
+
+  if (typeof body.question !== 'string' || !body.question.trim()) {
+    return { error: 'question must be a non-empty text string.' };
+  }
+  const cleanQuestion = body.question.trim();
+  if (cleanQuestion.length < 3 || cleanQuestion.length > 500) {
+    return { error: 'question must be between 3 and 500 characters.' };
+  }
+
+  let topK = 4;
+  const parsedTopK = parseOptionalNumber(body.topK);
+  if (parsedTopK !== undefined) {
+    if (!Number.isInteger(parsedTopK) || parsedTopK < 1 || parsedTopK > 20) {
+      return { error: 'topK must be an integer between 1 and 20.' };
+    }
+    topK = parsedTopK;
+  }
+
+  let minSimilarity = 0.2;
+  const parsedMinSim = parseOptionalNumber(body.minSimilarity);
+  if (parsedMinSim !== undefined) {
+    if (typeof parsedMinSim !== 'number' || !Number.isFinite(parsedMinSim) || parsedMinSim < -1 || parsedMinSim > 1) {
+      return { error: 'minSimilarity must be a finite number between -1 and 1.' };
+    }
+    minSimilarity = parsedMinSim;
+  }
+
+  let maxTokens = 400;
+  const parsedMaxTokens = parseOptionalNumber(body.maxTokens);
+  if (parsedMaxTokens !== undefined) {
+    if (!Number.isInteger(parsedMaxTokens) || parsedMaxTokens < 50 || parsedMaxTokens > 1000) {
+      return { error: 'maxTokens must be an integer between 50 and 1000.' };
+    }
+    maxTokens = parsedMaxTokens;
+  }
+
+  let temperature = 0.1;
+  const parsedTemp = parseOptionalNumber(body.temperature);
+  if (parsedTemp !== undefined) {
+    if (typeof parsedTemp !== 'number' || !Number.isFinite(parsedTemp) || parsedTemp < 0 || parsedTemp > 1) {
+      return { error: 'temperature must be a finite number between 0 and 1.' };
+    }
+    temperature = parsedTemp;
+  }
+
+  let documentIds = null;
+  if (body.documentIds !== undefined) {
+    if (!Array.isArray(body.documentIds) || body.documentIds.length > 20) {
+      return { error: 'documentIds must be an array of at most 20 identifiers.' };
+    }
+    documentIds = body.documentIds
+      .map((id) => (typeof id === 'string' ? id.trim() : String(id ?? '').trim()))
+      .filter(Boolean);
+  }
+
+  if (body.documents !== undefined) {
+    if (!Array.isArray(body.documents) || body.documents.length === 0 || body.documents.length > 10) {
+      return { error: 'documents must be a non-empty array of at most 10 document objects.' };
+    }
+    for (let i = 0; i < body.documents.length; i += 1) {
+      const doc = body.documents[i];
+      if (!doc || typeof doc !== 'object' || Array.isArray(doc)) {
+        return { error: `Document at index ${i} must be an object.` };
+      }
+      const hasDocText = typeof doc.text === 'string' && doc.text.trim().length > 0;
+      const hasDocPages = Array.isArray(doc.pages) && doc.pages.length > 0;
+      if (!hasDocText && !hasDocPages) {
+        return { error: `Document at index ${i} must include non-empty "text" or "pages".` };
+      }
+    }
+  }
+
+  if (body.chunks !== undefined) {
+    if (!Array.isArray(body.chunks) || body.chunks.length === 0 || body.chunks.length > 100) {
+      return { error: 'chunks must be a non-empty array of at most 100 embedded chunk objects.' };
+    }
+    for (let i = 0; i < body.chunks.length; i += 1) {
+      const chunk = body.chunks[i];
+      if (!chunk || typeof chunk !== 'object' || Array.isArray(chunk)) {
+        return { error: `Chunk at index ${i} must be an object.` };
+      }
+      if (typeof chunk.content !== 'string' || !chunk.content.trim()) {
+        return { error: `Chunk at index ${i} must include non-empty content.` };
+      }
+      if (
+        !Array.isArray(chunk.embedding) ||
+        chunk.embedding.length === 0 ||
+        chunk.embedding.some((val) => typeof val !== 'number' || !Number.isFinite(val))
+      ) {
+        return { error: `Chunk at index ${i} must include a non-empty numeric embedding array.` };
+      }
+      if (chunk.pageNumber !== undefined && (!Number.isInteger(chunk.pageNumber) || chunk.pageNumber < 1)) {
+        return { error: `Chunk at index ${i} pageNumber must be a positive integer.` };
+      }
+    }
+  }
+
+  return {
+    data: {
+      question: cleanQuestion,
+      topK,
+      minSimilarity,
+      maxTokens,
+      temperature,
+      documentIds,
+      chunkSize: part1.data.chunkSize,
+      chunkOverlap: part1.data.chunkOverlap,
+      pages: part1.data.pages,
+      documents: body.documents,
+      chunks: body.chunks,
+    },
+  };
+}

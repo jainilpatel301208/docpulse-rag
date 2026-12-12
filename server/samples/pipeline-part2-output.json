@@ -1,0 +1,896 @@
+{
+  "generatedAt": "2026-12-12T08:36:58.550Z",
+  "mode": "mock",
+  "embeddingProvider": "mock",
+  "llmProvider": "mock",
+  "queryCount": 5,
+  "queries": [
+    {
+      "id": "q1-chunking-pages",
+      "expectedAnswerable": true,
+      "expectedDocumentTitle": "docpulse-architecture-guide.md",
+      "question": "How does DocPulse split extracted PDF text into chunks and preserve page numbers?",
+      "answer": "DocPulse is a Document Q&A Retrieval-Augmented Generation (RAG) workspace built with Express, MongoDB Atlas, and React. During the chunking stage, each non-empty page is split independently into overlapping segments of roughly 600 characters with a 100-character overlap at natural paragraph, sentenc",
+      "citations": [
+        {
+          "chunkId": "C3",
+          "documentTitle": "docpulse-architecture-guide.md",
+          "pageNumber": 1,
+          "excerpt": "DocPulse is a Document Q&A Retrieval-Augmented Generation (RAG) workspace built with Express, MongoDB Atlas, and React.",
+          "sourceChunkId": "C1",
+          "chunkIndex": 0,
+          "similarity": 0.3885
+        },
+        {
+          "chunkId": "C2",
+          "documentTitle": "docpulse-architecture-guide.md",
+          "pageNumber": 2,
+          "excerpt": "During the chunking stage, each non-empty page is split independently into overlapping segments of roughly 600 characters with a 100-character overlap at natural paragraph, sentenc",
+          "sourceChunkId": "C2",
+          "chunkIndex": 1,
+          "similarity": 0.4196
+        }
+      ],
+      "confidence": "high",
+      "unanswerable": false,
+      "grounded": true,
+      "fallbackTriggered": false,
+      "retrieval": {
+        "topK": 4,
+        "minSimilarity": 0.2,
+        "candidateCount": 8,
+        "matchedCount": 8,
+        "topScore": 0.4482,
+        "retrievedChunks": [
+          {
+            "chunkId": "C1",
+            "sourceChunkId": "C4",
+            "chunkIndex": 3,
+            "documentId": "doc-02-security-and-auth-spec",
+            "documentTitle": "security-and-auth-spec.md",
+            "pageNumber": 2,
+            "similarity": 0.4482,
+            "lexicalOverlap": 0.1111,
+            "retrievalRank": 1,
+            "contentPreview": "and usage log is isolated by req.user._id. When a user deletes a document, the backend verifies ownership and cascade-deletes all associated chunk embeddings..."
+          },
+          {
+            "chunkId": "C2",
+            "sourceChunkId": "C2",
+            "chunkIndex": 1,
+            "documentId": "doc-01-architecture-guide",
+            "documentTitle": "docpulse-architecture-guide.md",
+            "pageNumber": 2,
+            "similarity": 0.4196,
+            "lexicalOverlap": 0.3333,
+            "retrievalRank": 2,
+            "contentPreview": "During the chunking stage, each non-empty page is split independently into overlapping segments of roughly 600 characters with a 100-character overlap at nat..."
+          },
+          {
+            "chunkId": "C3",
+            "sourceChunkId": "C1",
+            "chunkIndex": 0,
+            "documentId": "doc-01-architecture-guide",
+            "documentTitle": "docpulse-architecture-guide.md",
+            "pageNumber": 1,
+            "similarity": 0.3885,
+            "lexicalOverlap": 0.5556,
+            "retrievalRank": 3,
+            "contentPreview": "DocPulse is a Document Q&A Retrieval-Augmented Generation (RAG) workspace built with Express, MongoDB Atlas, and React. Its ingestion pipeline extracts clean..."
+          },
+          {
+            "chunkId": "C4",
+            "sourceChunkId": "C2",
+            "chunkIndex": 1,
+            "documentId": "doc-02-security-and-auth-spec",
+            "documentTitle": "security-and-auth-spec.md",
+            "pageNumber": 1,
+            "similarity": 0.3467,
+            "lexicalOverlap": 0,
+            "retrievalRank": 4,
+            "contentPreview": "client bundle or committed to version control. Any upstream provider error messages are scrubbed through redactSecrets before returning normalized HTTP error..."
+          }
+        ],
+        "allScoresPreview": [
+          {
+            "sourceChunkId": "C4",
+            "documentTitle": "security-and-auth-spec.md",
+            "pageNumber": 2,
+            "similarity": 0.4482,
+            "lexicalOverlap": 0.1111,
+            "passedThreshold": true
+          },
+          {
+            "sourceChunkId": "C2",
+            "documentTitle": "docpulse-architecture-guide.md",
+            "pageNumber": 2,
+            "similarity": 0.4196,
+            "lexicalOverlap": 0.3333,
+            "passedThreshold": true
+          },
+          {
+            "sourceChunkId": "C1",
+            "documentTitle": "docpulse-architecture-guide.md",
+            "pageNumber": 1,
+            "similarity": 0.3885,
+            "lexicalOverlap": 0.5556,
+            "passedThreshold": true
+          },
+          {
+            "sourceChunkId": "C2",
+            "documentTitle": "security-and-auth-spec.md",
+            "pageNumber": 1,
+            "similarity": 0.3467,
+            "lexicalOverlap": 0,
+            "passedThreshold": true
+          },
+          {
+            "sourceChunkId": "C1",
+            "documentTitle": "security-and-auth-spec.md",
+            "pageNumber": 1,
+            "similarity": 0.3351,
+            "lexicalOverlap": 0,
+            "passedThreshold": true
+          }
+        ]
+      },
+      "scoring": {
+        "overallScore": 82,
+        "verdict": "grounded",
+        "retrievalScore": 0.4949,
+        "topSimilarity": 0.4482,
+        "citationFidelity": 1,
+        "answerGrounding": 0.9677,
+        "confidenceAlignment": 1,
+        "citedChunkCount": 2,
+        "retrievedChunkCount": 4,
+        "fallbackTriggered": false,
+        "citationEvaluations": [
+          {
+            "chunkId": "C3",
+            "foundInRetrieved": true,
+            "verified": true,
+            "matchType": "exact_substring",
+            "excerptScore": 1,
+            "chunkSimilarity": 0.3885
+          },
+          {
+            "chunkId": "C2",
+            "foundInRetrieved": true,
+            "verified": true,
+            "matchType": "exact_substring",
+            "excerptScore": 1,
+            "chunkSimilarity": 0.4196
+          }
+        ],
+        "checks": {
+          "hasCitations": true,
+          "excerptsVerified": true,
+          "aboveSimilarityThreshold": true,
+          "safeAbstention": false,
+          "questionOverlap": 0.7778
+        }
+      },
+      "ingestion": {
+        "documentCount": 2,
+        "totalChunks": 8,
+        "documents": [
+          {
+            "title": "docpulse-architecture-guide.md",
+            "sourceType": "pages",
+            "pageCount": 2,
+            "charCount": 979,
+            "wordCount": 133,
+            "chunkCount": 4
+          },
+          {
+            "title": "security-and-auth-spec.md",
+            "sourceType": "pages",
+            "pageCount": 2,
+            "charCount": 770,
+            "wordCount": 112,
+            "chunkCount": 4
+          }
+        ]
+      },
+      "usage": {
+        "ingestionLatencyMs": 1,
+        "queryEmbeddingLatencyMs": 1,
+        "llmLatencyMs": 2,
+        "totalLatencyMs": 2,
+        "embeddingTokens": 0,
+        "llmTokens": 168,
+        "totalTokens": 168
+      },
+      "models": {
+        "embeddingModel": "mock-hashed-embedding-v1",
+        "embeddingProvider": "mock",
+        "llmModel": "mock-grounded-qa-v1",
+        "llmProvider": "mock",
+        "promptVersion": "1.0.0"
+      }
+    },
+    {
+      "id": "q2-secrets-and-jwt",
+      "expectedAnswerable": true,
+      "expectedDocumentTitle": "security-and-auth-spec.md",
+      "question": "How are API keys protected and how does JWT scoping isolate user documents?",
+      "answer": "All LLM and embedding provider credentials such as LLM_API_KEY and EMBEDDING_API_KEY remain strictly on the Express backend and are never exposed to the React client bundle or comm and usage log is isolated by req.user._id.",
+      "citations": [
+        {
+          "chunkId": "C1",
+          "documentTitle": "security-and-auth-spec.md",
+          "pageNumber": 1,
+          "excerpt": "All LLM and embedding provider credentials such as LLM_API_KEY and EMBEDDING_API_KEY remain strictly on the Express backend and are never exposed to the React client bundle or comm",
+          "sourceChunkId": "C1",
+          "chunkIndex": 0,
+          "similarity": 0.5506
+        },
+        {
+          "chunkId": "C2",
+          "documentTitle": "security-and-auth-spec.md",
+          "pageNumber": 2,
+          "excerpt": "and usage log is isolated by req.user._id.",
+          "sourceChunkId": "C4",
+          "chunkIndex": 3,
+          "similarity": 0.4346
+        }
+      ],
+      "confidence": "high",
+      "unanswerable": false,
+      "grounded": true,
+      "fallbackTriggered": false,
+      "retrieval": {
+        "topK": 4,
+        "minSimilarity": 0.2,
+        "candidateCount": 8,
+        "matchedCount": 8,
+        "topScore": 0.5506,
+        "retrievedChunks": [
+          {
+            "chunkId": "C1",
+            "sourceChunkId": "C1",
+            "chunkIndex": 0,
+            "documentId": "doc-02-security-and-auth-spec",
+            "documentTitle": "security-and-auth-spec.md",
+            "pageNumber": 1,
+            "similarity": 0.5506,
+            "lexicalOverlap": 0.25,
+            "retrievalRank": 1,
+            "contentPreview": "All LLM and embedding provider credentials such as LLM_API_KEY and EMBEDDING_API_KEY remain strictly on the Express backend and are never exposed to the Reac..."
+          },
+          {
+            "chunkId": "C2",
+            "sourceChunkId": "C4",
+            "chunkIndex": 3,
+            "documentId": "doc-02-security-and-auth-spec",
+            "documentTitle": "security-and-auth-spec.md",
+            "pageNumber": 2,
+            "similarity": 0.4346,
+            "lexicalOverlap": 0.25,
+            "retrievalRank": 2,
+            "contentPreview": "and usage log is isolated by req.user._id. When a user deletes a document, the backend verifies ownership and cascade-deletes all associated chunk embeddings..."
+          },
+          {
+            "chunkId": "C3",
+            "sourceChunkId": "C2",
+            "chunkIndex": 1,
+            "documentId": "doc-02-security-and-auth-spec",
+            "documentTitle": "security-and-auth-spec.md",
+            "pageNumber": 1,
+            "similarity": 0.4015,
+            "lexicalOverlap": 0,
+            "retrievalRank": 3,
+            "contentPreview": "client bundle or committed to version control. Any upstream provider error messages are scrubbed through redactSecrets before returning normalized HTTP error..."
+          },
+          {
+            "chunkId": "C4",
+            "sourceChunkId": "C4",
+            "chunkIndex": 3,
+            "documentId": "doc-01-architecture-guide",
+            "documentTitle": "docpulse-architecture-guide.md",
+            "pageNumber": 2,
+            "similarity": 0.3831,
+            "lexicalOverlap": 0.25,
+            "retrievalRank": 4,
+            "contentPreview": "and document title metadata for verifiable citations. After chunking, each segment is converted into a dense vector embedding via the server-side embeddings ..."
+          }
+        ],
+        "allScoresPreview": [
+          {
+            "sourceChunkId": "C1",
+            "documentTitle": "security-and-auth-spec.md",
+            "pageNumber": 1,
+            "similarity": 0.5506,
+            "lexicalOverlap": 0.25,
+            "passedThreshold": true
+          },
+          {
+            "sourceChunkId": "C4",
+            "documentTitle": "security-and-auth-spec.md",
+            "pageNumber": 2,
+            "similarity": 0.4346,
+            "lexicalOverlap": 0.25,
+            "passedThreshold": true
+          },
+          {
+            "sourceChunkId": "C2",
+            "documentTitle": "security-and-auth-spec.md",
+            "pageNumber": 1,
+            "similarity": 0.4015,
+            "lexicalOverlap": 0,
+            "passedThreshold": true
+          },
+          {
+            "sourceChunkId": "C4",
+            "documentTitle": "docpulse-architecture-guide.md",
+            "pageNumber": 2,
+            "similarity": 0.3831,
+            "lexicalOverlap": 0.25,
+            "passedThreshold": true
+          },
+          {
+            "sourceChunkId": "C3",
+            "documentTitle": "security-and-auth-spec.md",
+            "pageNumber": 2,
+            "similarity": 0.3736,
+            "lexicalOverlap": 0.375,
+            "passedThreshold": true
+          }
+        ]
+      },
+      "scoring": {
+        "overallScore": 87,
+        "verdict": "grounded",
+        "retrievalScore": 0.6397,
+        "topSimilarity": 0.5506,
+        "citationFidelity": 1,
+        "answerGrounding": 0.9565,
+        "confidenceAlignment": 1,
+        "citedChunkCount": 2,
+        "retrievedChunkCount": 4,
+        "fallbackTriggered": false,
+        "citationEvaluations": [
+          {
+            "chunkId": "C1",
+            "foundInRetrieved": true,
+            "verified": true,
+            "matchType": "exact_substring",
+            "excerptScore": 1,
+            "chunkSimilarity": 0.5506
+          },
+          {
+            "chunkId": "C2",
+            "foundInRetrieved": true,
+            "verified": true,
+            "matchType": "exact_substring",
+            "excerptScore": 1,
+            "chunkSimilarity": 0.4346
+          }
+        ],
+        "checks": {
+          "hasCitations": true,
+          "excerptsVerified": true,
+          "aboveSimilarityThreshold": true,
+          "safeAbstention": false,
+          "questionOverlap": 0.5
+        }
+      },
+      "ingestion": {
+        "documentCount": 2,
+        "totalChunks": 8,
+        "documents": [
+          {
+            "title": "docpulse-architecture-guide.md",
+            "sourceType": "pages",
+            "pageCount": 2,
+            "charCount": 979,
+            "wordCount": 133,
+            "chunkCount": 4
+          },
+          {
+            "title": "security-and-auth-spec.md",
+            "sourceType": "pages",
+            "pageCount": 2,
+            "charCount": 770,
+            "wordCount": 112,
+            "chunkCount": 4
+          }
+        ]
+      },
+      "usage": {
+        "ingestionLatencyMs": 0,
+        "queryEmbeddingLatencyMs": 1,
+        "llmLatencyMs": 2,
+        "totalLatencyMs": 0,
+        "embeddingTokens": 0,
+        "llmTokens": 168,
+        "totalTokens": 168
+      },
+      "models": {
+        "embeddingModel": "mock-hashed-embedding-v1",
+        "embeddingProvider": "mock",
+        "llmModel": "mock-grounded-qa-v1",
+        "llmProvider": "mock",
+        "promptVersion": "1.0.0"
+      }
+    },
+    {
+      "id": "q3-cross-doc-limits-delete",
+      "expectedAnswerable": true,
+      "expectedDocumentTitle": null,
+      "question": "What file size limit does DocPulse enforce and how are stale vectors removed when deleting a document?",
+      "answer": "and usage log is isolated by req.user._id.",
+      "citations": [
+        {
+          "chunkId": "C2",
+          "documentTitle": "security-and-auth-spec.md",
+          "pageNumber": 2,
+          "excerpt": "and usage log is isolated by req.user._id.",
+          "sourceChunkId": "C4",
+          "chunkIndex": 3,
+          "similarity": 0.4483
+        }
+      ],
+      "confidence": "high",
+      "unanswerable": false,
+      "grounded": true,
+      "fallbackTriggered": false,
+      "retrieval": {
+        "topK": 4,
+        "minSimilarity": 0.2,
+        "candidateCount": 8,
+        "matchedCount": 8,
+        "topScore": 0.5766,
+        "retrievedChunks": [
+          {
+            "chunkId": "C1",
+            "sourceChunkId": "C1",
+            "chunkIndex": 0,
+            "documentId": "doc-02-security-and-auth-spec",
+            "documentTitle": "security-and-auth-spec.md",
+            "pageNumber": 1,
+            "similarity": 0.5766,
+            "lexicalOverlap": 0,
+            "retrievalRank": 1,
+            "contentPreview": "All LLM and embedding provider credentials such as LLM_API_KEY and EMBEDDING_API_KEY remain strictly on the Express backend and are never exposed to the Reac..."
+          },
+          {
+            "chunkId": "C2",
+            "sourceChunkId": "C4",
+            "chunkIndex": 3,
+            "documentId": "doc-02-security-and-auth-spec",
+            "documentTitle": "security-and-auth-spec.md",
+            "pageNumber": 2,
+            "similarity": 0.4483,
+            "lexicalOverlap": 0.3,
+            "retrievalRank": 2,
+            "contentPreview": "and usage log is isolated by req.user._id. When a user deletes a document, the backend verifies ownership and cascade-deletes all associated chunk embeddings..."
+          },
+          {
+            "chunkId": "C3",
+            "sourceChunkId": "C2",
+            "chunkIndex": 1,
+            "documentId": "doc-02-security-and-auth-spec",
+            "documentTitle": "security-and-auth-spec.md",
+            "pageNumber": 1,
+            "similarity": 0.4396,
+            "lexicalOverlap": 0,
+            "retrievalRank": 3,
+            "contentPreview": "client bundle or committed to version control. Any upstream provider error messages are scrubbed through redactSecrets before returning normalized HTTP error..."
+          },
+          {
+            "chunkId": "C4",
+            "sourceChunkId": "C2",
+            "chunkIndex": 1,
+            "documentId": "doc-01-architecture-guide",
+            "documentTitle": "docpulse-architecture-guide.md",
+            "pageNumber": 2,
+            "similarity": 0.4343,
+            "lexicalOverlap": 0,
+            "retrievalRank": 4,
+            "contentPreview": "During the chunking stage, each non-empty page is split independently into overlapping segments of roughly 600 characters with a 100-character overlap at nat..."
+          }
+        ],
+        "allScoresPreview": [
+          {
+            "sourceChunkId": "C1",
+            "documentTitle": "security-and-auth-spec.md",
+            "pageNumber": 1,
+            "similarity": 0.5766,
+            "lexicalOverlap": 0,
+            "passedThreshold": true
+          },
+          {
+            "sourceChunkId": "C4",
+            "documentTitle": "security-and-auth-spec.md",
+            "pageNumber": 2,
+            "similarity": 0.4483,
+            "lexicalOverlap": 0.3,
+            "passedThreshold": true
+          },
+          {
+            "sourceChunkId": "C2",
+            "documentTitle": "security-and-auth-spec.md",
+            "pageNumber": 1,
+            "similarity": 0.4396,
+            "lexicalOverlap": 0,
+            "passedThreshold": true
+          },
+          {
+            "sourceChunkId": "C2",
+            "documentTitle": "docpulse-architecture-guide.md",
+            "pageNumber": 2,
+            "similarity": 0.4343,
+            "lexicalOverlap": 0,
+            "passedThreshold": true
+          },
+          {
+            "sourceChunkId": "C1",
+            "documentTitle": "docpulse-architecture-guide.md",
+            "pageNumber": 1,
+            "similarity": 0.4201,
+            "lexicalOverlap": 0.3,
+            "passedThreshold": true
+          }
+        ]
+      },
+      "scoring": {
+        "overallScore": 87,
+        "verdict": "grounded",
+        "retrievalScore": 0.6148,
+        "topSimilarity": 0.5766,
+        "citationFidelity": 1,
+        "answerGrounding": 1,
+        "confidenceAlignment": 1,
+        "citedChunkCount": 1,
+        "retrievedChunkCount": 4,
+        "fallbackTriggered": false,
+        "citationEvaluations": [
+          {
+            "chunkId": "C2",
+            "foundInRetrieved": true,
+            "verified": true,
+            "matchType": "exact_substring",
+            "excerptScore": 1,
+            "chunkSimilarity": 0.4483
+          }
+        ],
+        "checks": {
+          "hasCitations": true,
+          "excerptsVerified": true,
+          "aboveSimilarityThreshold": true,
+          "safeAbstention": false,
+          "questionOverlap": 0.3
+        }
+      },
+      "ingestion": {
+        "documentCount": 2,
+        "totalChunks": 8,
+        "documents": [
+          {
+            "title": "docpulse-architecture-guide.md",
+            "sourceType": "pages",
+            "pageCount": 2,
+            "charCount": 979,
+            "wordCount": 133,
+            "chunkCount": 4
+          },
+          {
+            "title": "security-and-auth-spec.md",
+            "sourceType": "pages",
+            "pageCount": 2,
+            "charCount": 770,
+            "wordCount": 112,
+            "chunkCount": 4
+          }
+        ]
+      },
+      "usage": {
+        "ingestionLatencyMs": 0,
+        "queryEmbeddingLatencyMs": 1,
+        "llmLatencyMs": 2,
+        "totalLatencyMs": 1,
+        "embeddingTokens": 0,
+        "llmTokens": 168,
+        "totalTokens": 168
+      },
+      "models": {
+        "embeddingModel": "mock-hashed-embedding-v1",
+        "embeddingProvider": "mock",
+        "llmModel": "mock-grounded-qa-v1",
+        "llmProvider": "mock",
+        "promptVersion": "1.0.0"
+      }
+    },
+    {
+      "id": "q4-unanswerable-pricing",
+      "expectedAnswerable": false,
+      "expectedDocumentTitle": null,
+      "question": "What is the annual enterprise subscription price and SLA guarantee for DocPulse?",
+      "answer": "The uploaded documents do not contain information to answer this question.",
+      "citations": [],
+      "confidence": "low",
+      "unanswerable": true,
+      "grounded": false,
+      "fallbackTriggered": false,
+      "retrieval": {
+        "topK": 4,
+        "minSimilarity": 0.2,
+        "candidateCount": 8,
+        "matchedCount": 7,
+        "topScore": 0.4591,
+        "retrievedChunks": [
+          {
+            "chunkId": "C1",
+            "sourceChunkId": "C1",
+            "chunkIndex": 0,
+            "documentId": "doc-01-architecture-guide",
+            "documentTitle": "docpulse-architecture-guide.md",
+            "pageNumber": 1,
+            "similarity": 0.4591,
+            "lexicalOverlap": 0.1429,
+            "retrievalRank": 1,
+            "contentPreview": "DocPulse is a Document Q&A Retrieval-Augmented Generation (RAG) workspace built with Express, MongoDB Atlas, and React. Its ingestion pipeline extracts clean..."
+          },
+          {
+            "chunkId": "C2",
+            "sourceChunkId": "C3",
+            "chunkIndex": 2,
+            "documentId": "doc-01-architecture-guide",
+            "documentTitle": "docpulse-architecture-guide.md",
+            "pageNumber": 2,
+            "similarity": 0.3766,
+            "lexicalOverlap": 0.1429,
+            "retrievalRank": 2,
+            "contentPreview": "overlap at natural paragraph, sentence, or word boundaries. Keeping page boundaries intact guarantees that every chunk preserves its authoritative pageNumber..."
+          },
+          {
+            "chunkId": "C3",
+            "sourceChunkId": "C3",
+            "chunkIndex": 2,
+            "documentId": "doc-02-security-and-auth-spec",
+            "documentTitle": "security-and-auth-spec.md",
+            "pageNumber": 2,
+            "similarity": 0.3736,
+            "lexicalOverlap": 0,
+            "retrievalRank": 3,
+            "contentPreview": "Authenticated endpoints reuse Track A JWT bearer token middleware so every uploaded document, chunk vector, chat session, and usage log is isolated by req.us..."
+          },
+          {
+            "chunkId": "C4",
+            "sourceChunkId": "C1",
+            "chunkIndex": 0,
+            "documentId": "doc-02-security-and-auth-spec",
+            "documentTitle": "security-and-auth-spec.md",
+            "pageNumber": 1,
+            "similarity": 0.371,
+            "lexicalOverlap": 0,
+            "retrievalRank": 4,
+            "contentPreview": "All LLM and embedding provider credentials such as LLM_API_KEY and EMBEDDING_API_KEY remain strictly on the Express backend and are never exposed to the Reac..."
+          }
+        ],
+        "allScoresPreview": [
+          {
+            "sourceChunkId": "C1",
+            "documentTitle": "docpulse-architecture-guide.md",
+            "pageNumber": 1,
+            "similarity": 0.4591,
+            "lexicalOverlap": 0.1429,
+            "passedThreshold": true
+          },
+          {
+            "sourceChunkId": "C3",
+            "documentTitle": "docpulse-architecture-guide.md",
+            "pageNumber": 2,
+            "similarity": 0.3766,
+            "lexicalOverlap": 0.1429,
+            "passedThreshold": true
+          },
+          {
+            "sourceChunkId": "C3",
+            "documentTitle": "security-and-auth-spec.md",
+            "pageNumber": 2,
+            "similarity": 0.3736,
+            "lexicalOverlap": 0,
+            "passedThreshold": true
+          },
+          {
+            "sourceChunkId": "C1",
+            "documentTitle": "security-and-auth-spec.md",
+            "pageNumber": 1,
+            "similarity": 0.371,
+            "lexicalOverlap": 0,
+            "passedThreshold": true
+          },
+          {
+            "sourceChunkId": "C2",
+            "documentTitle": "docpulse-architecture-guide.md",
+            "pageNumber": 2,
+            "similarity": 0.3693,
+            "lexicalOverlap": 0,
+            "passedThreshold": true
+          }
+        ]
+      },
+      "scoring": {
+        "overallScore": 80,
+        "verdict": "abstained",
+        "retrievalScore": 0.5525,
+        "topSimilarity": 0.4591,
+        "citationFidelity": 1,
+        "answerGrounding": 1,
+        "confidenceAlignment": 1,
+        "citedChunkCount": 0,
+        "retrievedChunkCount": 4,
+        "fallbackTriggered": false,
+        "citationEvaluations": [],
+        "checks": {
+          "hasCitations": false,
+          "excerptsVerified": true,
+          "aboveSimilarityThreshold": true,
+          "safeAbstention": true,
+          "questionOverlap": 0.2857
+        }
+      },
+      "ingestion": {
+        "documentCount": 2,
+        "totalChunks": 8,
+        "documents": [
+          {
+            "title": "docpulse-architecture-guide.md",
+            "sourceType": "pages",
+            "pageCount": 2,
+            "charCount": 979,
+            "wordCount": 133,
+            "chunkCount": 4
+          },
+          {
+            "title": "security-and-auth-spec.md",
+            "sourceType": "pages",
+            "pageCount": 2,
+            "charCount": 770,
+            "wordCount": 112,
+            "chunkCount": 4
+          }
+        ]
+      },
+      "usage": {
+        "ingestionLatencyMs": 0,
+        "queryEmbeddingLatencyMs": 1,
+        "llmLatencyMs": 2,
+        "totalLatencyMs": 0,
+        "embeddingTokens": 0,
+        "llmTokens": 124,
+        "totalTokens": 124
+      },
+      "models": {
+        "embeddingModel": "mock-hashed-embedding-v1",
+        "embeddingProvider": "mock",
+        "llmModel": "mock-grounded-qa-v1",
+        "llmProvider": "mock",
+        "promptVersion": "1.0.0"
+      }
+    },
+    {
+      "id": "q5-threshold-fallback",
+      "expectedAnswerable": false,
+      "expectedDocumentTitle": null,
+      "question": "Quantum entanglement teleportation equations",
+      "answer": "I could not find relevant information in the provided documents to answer this question.",
+      "citations": [],
+      "confidence": "low",
+      "unanswerable": true,
+      "grounded": false,
+      "fallbackTriggered": true,
+      "retrieval": {
+        "topK": 4,
+        "minSimilarity": 0.5,
+        "candidateCount": 8,
+        "matchedCount": 0,
+        "topScore": 0.2885,
+        "retrievedChunks": [],
+        "allScoresPreview": [
+          {
+            "sourceChunkId": "C4",
+            "documentTitle": "security-and-auth-spec.md",
+            "pageNumber": 2,
+            "similarity": 0.2885,
+            "lexicalOverlap": 0,
+            "passedThreshold": false
+          },
+          {
+            "sourceChunkId": "C3",
+            "documentTitle": "docpulse-architecture-guide.md",
+            "pageNumber": 2,
+            "similarity": 0.2844,
+            "lexicalOverlap": 0,
+            "passedThreshold": false
+          },
+          {
+            "sourceChunkId": "C3",
+            "documentTitle": "security-and-auth-spec.md",
+            "pageNumber": 2,
+            "similarity": 0.252,
+            "lexicalOverlap": 0,
+            "passedThreshold": false
+          },
+          {
+            "sourceChunkId": "C2",
+            "documentTitle": "docpulse-architecture-guide.md",
+            "pageNumber": 2,
+            "similarity": 0.2377,
+            "lexicalOverlap": 0,
+            "passedThreshold": false
+          },
+          {
+            "sourceChunkId": "C1",
+            "documentTitle": "docpulse-architecture-guide.md",
+            "pageNumber": 1,
+            "similarity": 0.2223,
+            "lexicalOverlap": 0,
+            "passedThreshold": false
+          }
+        ]
+      },
+      "scoring": {
+        "overallScore": 100,
+        "verdict": "safe_fallback",
+        "retrievalScore": 0,
+        "topSimilarity": 0,
+        "citationFidelity": 1,
+        "answerGrounding": 1,
+        "confidenceAlignment": 1,
+        "citedChunkCount": 0,
+        "retrievedChunkCount": 0,
+        "fallbackTriggered": true,
+        "citationEvaluations": [],
+        "checks": {
+          "hasCitations": false,
+          "excerptsVerified": true,
+          "aboveSimilarityThreshold": false,
+          "safeAbstention": true,
+          "questionOverlap": 0
+        }
+      },
+      "ingestion": {
+        "documentCount": 2,
+        "totalChunks": 8,
+        "documents": [
+          {
+            "title": "docpulse-architecture-guide.md",
+            "sourceType": "pages",
+            "pageCount": 2,
+            "charCount": 979,
+            "wordCount": 133,
+            "chunkCount": 4
+          },
+          {
+            "title": "security-and-auth-spec.md",
+            "sourceType": "pages",
+            "pageCount": 2,
+            "charCount": 770,
+            "wordCount": 112,
+            "chunkCount": 4
+          }
+        ]
+      },
+      "usage": {
+        "ingestionLatencyMs": 0,
+        "queryEmbeddingLatencyMs": 1,
+        "llmLatencyMs": 0,
+        "totalLatencyMs": 0,
+        "embeddingTokens": 0,
+        "llmTokens": 0,
+        "totalTokens": 0
+      },
+      "models": {
+        "embeddingModel": "mock-hashed-embedding-v1",
+        "embeddingProvider": "mock",
+        "llmModel": "safe-fallback-no-llm",
+        "llmProvider": "guardrail",
+        "promptVersion": "1.0.0"
+      }
+    }
+  ]
+}

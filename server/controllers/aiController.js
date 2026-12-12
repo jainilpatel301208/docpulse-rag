@@ -7,10 +7,13 @@ import {
 } from '../services/documentParserService.js';
 import { ChunkingError } from '../services/chunkingService.js';
 import { runChunkAndEmbedPipeline } from '../services/ingestionPipelineService.js';
+import { RetrievalError } from '../services/retrievalService.js';
+import { runFullRagPipeline } from '../services/ragPipelineService.js';
 import {
   validateLlmPromptInput,
   validatePipelinePart1Options,
   validatePromptTestInput,
+  validateRagPipelineInput,
 } from '../utils/validation.js';
 
 const DOCPULSE_SYSTEM_PROMPT =
@@ -233,6 +236,89 @@ export const runPipelinePart1 = async (req, res, next) => {
     if (
       error instanceof DocumentParseError ||
       error instanceof ChunkingError ||
+      error instanceof LlmServiceError
+    ) {
+      return res.status(error.statusCode).json({
+        success: false,
+        code: error.code,
+        message: error.message,
+      });
+    }
+    return next(error);
+  }
+};
+
+/**
+ * @desc   Run the full DocPulse RAG pipeline (ingest/use chunks -> Top-K retrieval -> cited JSON answer -> scoring)
+ * @route  POST /api/ai/pipeline/rag
+ * @access Public (Day 21 pipeline stage; formal API & Track A JWT auth added in Days 22-23)
+ */
+export const runPipelinePart2 = async (req, res, next) => {
+  try {
+    const { data: input, error } = validateRagPipelineInput(req.body);
+    if (error) {
+      return res.status(400).json({
+        success: false,
+        code: 'INVALID_PIPELINE_INPUT',
+        message: error,
+      });
+    }
+
+    const body = req.body || {};
+    const hasFile = Boolean(req.file);
+    const hasText = body.text !== undefined;
+    const hasPages = Array.isArray(input.pages);
+    const hasDocuments = Array.isArray(input.documents);
+    const hasChunks = Array.isArray(input.chunks);
+    const sourceCount = [hasFile, hasText, hasPages, hasDocuments, hasChunks].filter(Boolean).length;
+
+    if (sourceCount > 1) {
+      return res.status(400).json({
+        success: false,
+        code: 'AMBIGUOUS_INPUT',
+        message: 'Provide only one document source: uploaded file, "text", "pages", "documents", or "chunks".',
+      });
+    }
+
+    if (sourceCount === 0) {
+      return res.status(400).json({
+        success: false,
+        code: 'MISSING_INPUT',
+        message: 'Please provide a file upload (.pdf, .txt, .md), "text", "pages", "documents", or pre-embedded "chunks".',
+      });
+    }
+
+    const parsedDocument = hasFile
+      ? await parseDocumentFile(req.file, { title: body.title })
+      : null;
+
+    const result = await runFullRagPipeline({
+      question: input.question,
+      parsedDocument,
+      text: body.text,
+      title: body.title,
+      pages: input.pages,
+      documents: input.documents,
+      chunks: input.chunks,
+      documentIds: input.documentIds,
+      chunkSize: input.chunkSize,
+      chunkOverlap: input.chunkOverlap,
+      topK: input.topK,
+      minSimilarity: input.minSimilarity,
+      maxTokens: input.maxTokens,
+      temperature: input.temperature,
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: 'Full RAG pipeline executed successfully.',
+      data: result,
+    });
+  } catch (error) {
+    if (
+      error instanceof DocumentParseError ||
+      error instanceof ChunkingError ||
+      error instanceof RetrievalError ||
       error instanceof LlmServiceError
     ) {
       return res.status(error.statusCode).json({

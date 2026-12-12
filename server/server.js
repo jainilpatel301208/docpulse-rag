@@ -25,6 +25,7 @@ app.get('/', (_req, res) => {
       promptTest: 'POST /api/ai/prompt-test',
       parseDocument: 'POST /api/ai/documents/parse',
       chunkAndEmbed: 'POST /api/ai/pipeline/chunk-embed',
+      fullRagPipeline: 'POST /api/ai/pipeline/rag',
     },
   });
 });
