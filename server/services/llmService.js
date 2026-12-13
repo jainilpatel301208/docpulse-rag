@@ -13,6 +13,41 @@ export class LlmServiceError extends Error {
 }
 
 /**
+ * Creates an AbortController combining a per-call timeout and an optional external AbortSignal.
+ */
+export function createLinkedAbortController(timeoutMs, externalSignal) {
+  const controller = new AbortController();
+  let timedOut = false;
+
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+
+  let onExternalAbort = null;
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort(externalSignal.reason);
+    } else {
+      onExternalAbort = () => controller.abort(externalSignal.reason);
+      externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+    }
+  }
+
+  return {
+    signal: controller.signal,
+    didTimeout: () => timedOut,
+    didExternalAbort: () => Boolean(externalSignal?.aborted && !timedOut),
+    cleanup: () => {
+      clearTimeout(timer);
+      if (externalSignal && onExternalAbort) {
+        externalSignal.removeEventListener('abort', onExternalAbort);
+      }
+    },
+  };
+}
+
+/**
  * Redacts the configured API key and Bearer tokens from upstream error messages.
  */
 export function redactSecrets(text, apiKey = '') {
@@ -159,10 +194,14 @@ export async function callLlm(
     timeoutMs,
     jsonMode = false,
   },
-  { fetchImpl = globalThis.fetch, config: overrideConfig } = {}
+  { fetchImpl = globalThis.fetch, config: overrideConfig, signal: externalSignal } = {}
 ) {
   if (!prompt || typeof prompt !== 'string' || !prompt.trim()) {
     throw new LlmServiceError('Prompt must be a non-empty string.', 400, 'INVALID_PROMPT');
+  }
+
+  if (externalSignal?.aborted) {
+    throw new LlmServiceError('Request was aborted due to timeout.', 504, 'REQUEST_TIMEOUT');
   }
 
   const config = overrideConfig || getLlmConfig();
@@ -193,8 +232,7 @@ export async function callLlm(
     jsonMode: Boolean(jsonMode),
   });
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), resolvedTimeoutMs);
+  const linkedAbort = createLinkedAbortController(resolvedTimeoutMs, externalSignal);
   const startedAt = Date.now();
 
   let response;
@@ -203,10 +241,13 @@ export async function callLlm(
       method: 'POST',
       headers: requestSpec.headers,
       body: JSON.stringify(requestSpec.body),
-      signal: controller.signal,
+      signal: linkedAbort.signal,
     });
   } catch (error) {
-    if (error?.name === 'AbortError') {
+    if (linkedAbort.didExternalAbort()) {
+      throw new LlmServiceError('LLM request aborted due to API request timeout.', 504, 'REQUEST_TIMEOUT');
+    }
+    if (error?.name === 'AbortError' || linkedAbort.didTimeout()) {
       throw new LlmServiceError(
         `LLM request timed out after ${resolvedTimeoutMs}ms.`,
         504,
@@ -219,7 +260,7 @@ export async function callLlm(
       'LLM_NETWORK_ERROR'
     );
   } finally {
-    clearTimeout(timer);
+    linkedAbort.cleanup();
   }
 
   let payload;

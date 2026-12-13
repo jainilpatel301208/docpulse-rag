@@ -28,6 +28,27 @@ const LLM_PROVIDER_PRESETS = {
 const DEFAULT_LLM_TIMEOUT_MS = 20000;
 const MIN_LLM_TIMEOUT_MS = 1000;
 const MAX_LLM_TIMEOUT_MS = 60000;
+const DEFAULT_API_TIMEOUT_MS = 30000;
+const MAX_API_TIMEOUT_MS = 120000;
+
+/**
+ * Resolves HTTP request timeout bounds for standard and AI pipeline routes.
+ */
+export function getApiTimeoutConfig(env = process.env) {
+  const parsed = Number(env.API_TIMEOUT_MS);
+  const hasExplicit = Number.isFinite(parsed);
+  const defaultTimeoutMs = hasExplicit
+    ? Math.min(Math.max(Math.trunc(parsed), MIN_LLM_TIMEOUT_MS), MAX_API_TIMEOUT_MS)
+    : DEFAULT_API_TIMEOUT_MS;
+
+  const llmConfig = getLlmConfig(env);
+  const aiTimeoutMs = hasExplicit ? defaultTimeoutMs : Math.max(defaultTimeoutMs, llmConfig.timeoutMs);
+
+  return {
+    defaultTimeoutMs,
+    aiTimeoutMs,
+  };
+}
 
 /**
  * Resolves server-side LLM configuration from environment variables.

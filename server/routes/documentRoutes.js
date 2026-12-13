@@ -1,0 +1,22 @@
+import express from 'express';
+import { getApiTimeoutConfig } from '../config/env.js';
+import { handleDocumentUpload } from '../middlewares/uploadMiddleware.js';
+import { createRequestTimeout } from '../middlewares/timeoutMiddleware.js';
+import {
+  deleteDocument,
+  getDocumentById,
+  getDocuments,
+  uploadDocument,
+} from '../controllers/documentController.js';
+
+const router = express.Router();
+const aiRouteTimeout = createRequestTimeout(
+  (req) => req.app?.locals?.requestTimeoutMs ?? getApiTimeoutConfig().aiTimeoutMs
+);
+
+router.post('/upload', handleDocumentUpload, aiRouteTimeout, uploadDocument);
+router.get('/', getDocuments);
+router.get('/:id', getDocumentById);
+router.delete('/:id', deleteDocument);
+
+export default router;

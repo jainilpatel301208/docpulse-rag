@@ -1,5 +1,9 @@
 import { getEmbeddingConfig } from '../config/env.js';
-import { LlmServiceError, redactSecrets } from './llmService.js';
+import {
+  createLinkedAbortController,
+  LlmServiceError,
+  redactSecrets,
+} from './llmService.js';
 
 export const DEFAULT_EMBEDDING_BATCH_SIZE = 50;
 export const MAX_EMBEDDING_INPUT_LENGTH = 8000;
@@ -189,7 +193,7 @@ export function cosineSimilarity(vecA, vecB) {
   return dot / (Math.sqrt(normA) * Math.sqrt(normB));
 }
 
-async function runEmbeddingBatch({ texts, config, model, taskType, timeoutMs, fetchImpl }) {
+async function runEmbeddingBatch({ texts, config, model, taskType, timeoutMs, fetchImpl, signal }) {
   const adapter = EMBEDDING_ADAPTERS[config.wireFormat] || EMBEDDING_ADAPTERS.gemini;
   const requestSpec = adapter.buildRequest({
     baseUrl: config.baseUrl,
@@ -199,8 +203,7 @@ async function runEmbeddingBatch({ texts, config, model, taskType, timeoutMs, fe
     taskType,
   });
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const linkedAbort = createLinkedAbortController(timeoutMs, signal);
 
   let response;
   try {
@@ -208,10 +211,17 @@ async function runEmbeddingBatch({ texts, config, model, taskType, timeoutMs, fe
       method: 'POST',
       headers: requestSpec.headers,
       body: JSON.stringify(requestSpec.body),
-      signal: controller.signal,
+      signal: linkedAbort.signal,
     });
   } catch (error) {
-    if (error?.name === 'AbortError') {
+    if (linkedAbort.didExternalAbort()) {
+      throw new LlmServiceError(
+        'Embedding request aborted due to API request timeout.',
+        504,
+        'REQUEST_TIMEOUT'
+      );
+    }
+    if (error?.name === 'AbortError' || linkedAbort.didTimeout()) {
       throw new LlmServiceError(
         `Embedding request timed out after ${timeoutMs}ms.`,
         504,
@@ -224,7 +234,7 @@ async function runEmbeddingBatch({ texts, config, model, taskType, timeoutMs, fe
       'LLM_NETWORK_ERROR'
     );
   } finally {
-    clearTimeout(timer);
+    linkedAbort.cleanup();
   }
 
   let payload;
@@ -258,8 +268,11 @@ export async function embedTexts(
     batchSize = DEFAULT_EMBEDDING_BATCH_SIZE,
     timeoutMs,
   } = {},
-  { fetchImpl = globalThis.fetch, config: overrideConfig } = {}
+  { fetchImpl = globalThis.fetch, config: overrideConfig, signal } = {}
 ) {
+  if (signal?.aborted) {
+    throw new LlmServiceError('Embedding request aborted due to API request timeout.', 504, 'REQUEST_TIMEOUT');
+  }
   if (!Array.isArray(texts) || texts.length === 0) {
     throw new LlmServiceError(
       'Embedding input must be a non-empty array of strings.',
@@ -327,6 +340,7 @@ export async function embedTexts(
       taskType,
       timeoutMs: resolvedTimeoutMs,
       fetchImpl,
+      signal,
     });
 
     allEmbeddings.push(...batchResult.embeddings);

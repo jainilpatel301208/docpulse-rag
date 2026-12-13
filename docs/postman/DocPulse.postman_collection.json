@@ -1,0 +1,282 @@
+{
+  "info": {
+    "name": "DocPulse RAG API (Day 22)",
+    "description": "Postman collection for DocPulse Document Q&A (RAG) REST API: health, document upload/index/list/get/delete, grounded Q&A with citations, and validation/error checks.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:5002",
+      "type": "string"
+    },
+    {
+      "key": "documentId",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "System",
+      "item": [
+        {
+          "name": "GET / - API Index",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/",
+              "host": ["{{baseUrl}}"],
+              "path": [""]
+            }
+          }
+        },
+        {
+          "name": "GET /health - Health & LLM Status",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": ["{{baseUrl}}"],
+              "path": ["health"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Documents",
+      "item": [
+        {
+          "name": "POST /api/documents/upload - Upload Plain Text",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 201', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "});",
+                  "const body = pm.response.json();",
+                  "if (body && body.data && body.data.document && body.data.document.documentId) {",
+                  "  pm.collectionVariables.set('documentId', body.data.document.documentId);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"DocPulse Architecture Guide\",\n  \"text\": \"DocPulse splits uploaded PDF and plain text documents into overlapping 600-character chunks with 100-character overlap. Every chunk stores its pageNumber, documentTitle, and chunkIndex so answers always include verifiable citations.\",\n  \"chunkSize\": 180,\n  \"chunkOverlap\": 40\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/documents/upload",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "documents", "upload"]
+            }
+          }
+        },
+        {
+          "name": "POST /api/documents/upload - Upload PDF or Markdown File",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": ""
+                },
+                {
+                  "key": "title",
+                  "value": "Uploaded Reference PDF",
+                  "type": "text"
+                },
+                {
+                  "key": "chunkSize",
+                  "value": "600",
+                  "type": "text"
+                },
+                {
+                  "key": "chunkOverlap",
+                  "value": "100",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/documents/upload",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "documents", "upload"]
+            }
+          }
+        },
+        {
+          "name": "GET /api/documents - List Indexed Documents",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/documents?page=1&limit=10",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "documents"],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "10"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET /api/documents/:id - Get Document Details",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/documents/{{documentId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "documents", "{{documentId}}"]
+            }
+          }
+        },
+        {
+          "name": "DELETE /api/documents/:id - Delete Document",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/documents/{{documentId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "documents", "{{documentId}}"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Chat Q&A",
+      "item": [
+        {
+          "name": "POST /api/chat/ask - Query Indexed Documents",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"question\": \"How does DocPulse chunk uploaded documents and preserve citations?\",\n  \"documentIds\": [\"{{documentId}}\"],\n  \"topK\": 4,\n  \"minSimilarity\": 0.2,\n  \"maxTokens\": 350\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/chat/ask",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "chat", "ask"]
+            }
+          }
+        },
+        {
+          "name": "POST /api/chat/ask - Query with Inline Context",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"question\": \"What is the maximum file upload limit in DocPulse?\",\n  \"title\": \"Upload Policy\",\n  \"text\": \"DocPulse enforces a strict 5 MB maximum upload size for PDF, TXT, and Markdown files. Oversized files return HTTP 413 FILE_TOO_LARGE.\",\n  \"topK\": 2,\n  \"minSimilarity\": 0.2\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/chat/ask",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "chat", "ask"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Validation & Error Cases",
+      "item": [
+        {
+          "name": "400 - Missing Upload Input",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/documents/upload",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "documents", "upload"]
+            }
+          }
+        },
+        {
+          "name": "400 - Short Question Rejected",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"question\": \"Hi\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/chat/ask",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "chat", "ask"]
+            }
+          }
+        },
+        {
+          "name": "404 - Unknown Document ID",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/documents/doc_missing999",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "documents", "doc_missing999"]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

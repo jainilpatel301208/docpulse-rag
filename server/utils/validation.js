@@ -298,3 +298,108 @@ export function validateRagPipelineInput(body = {}) {
     },
   };
 }
+
+const DOCUMENT_ID_PATTERN = /^[a-zA-Z0-9_-]{3,80}$/;
+
+/**
+ * Validates a document ID route parameter.
+ */
+export function validateDocumentIdParam(rawId) {
+  if (typeof rawId !== 'string' || !rawId.trim()) {
+    return { error: 'Document ID is required.' };
+  }
+  const cleanId = rawId.trim();
+  if (!DOCUMENT_ID_PATTERN.test(cleanId)) {
+    return { error: 'Invalid document ID format.' };
+  }
+  return { data: cleanId };
+}
+
+/**
+ * Validates pagination and search query parameters for GET /api/documents.
+ */
+export function validateDocumentListQuery(query = {}) {
+  const search = typeof query.search === 'string' ? query.search.trim().slice(0, 120) : '';
+
+  let page = 1;
+  if (query.page !== undefined && query.page !== '') {
+    const parsedPage = Number(query.page);
+    if (!Number.isInteger(parsedPage) || parsedPage < 1) {
+      return { error: 'page must be a positive integer.' };
+    }
+    page = parsedPage;
+  }
+
+  let limit = 10;
+  if (query.limit !== undefined && query.limit !== '') {
+    const parsedLimit = Number(query.limit);
+    if (!Number.isInteger(parsedLimit) || parsedLimit < 1 || parsedLimit > 50) {
+      return { error: 'limit must be an integer between 1 and 50.' };
+    }
+    limit = parsedLimit;
+  }
+
+  return {
+    data: {
+      search,
+      page,
+      limit,
+    },
+  };
+}
+
+/**
+ * Validates parameters for POST /api/chat/ask (indexed library or inline context).
+ */
+export function validateChatAskInput(body = {}, { hasFile = false } = {}) {
+  const rag = validateRagPipelineInput(body);
+  if (rag.error) {
+    return { error: rag.error };
+  }
+
+  if (body.documentIds !== undefined) {
+    if (!Array.isArray(body.documentIds) || body.documentIds.length === 0) {
+      return { error: 'documentIds must be a non-empty array of document identifiers when provided.' };
+    }
+    for (let i = 0; i < body.documentIds.length; i += 1) {
+      const idCheck = validateDocumentIdParam(body.documentIds[i]);
+      if (idCheck.error) {
+        return { error: `documentIds[${i}]: ${idCheck.error}` };
+      }
+    }
+  }
+
+  let sessionId = null;
+  if (body.sessionId !== undefined && body.sessionId !== null && body.sessionId !== '') {
+    if (typeof body.sessionId !== 'string' || !body.sessionId.trim() || body.sessionId.trim().length > 100) {
+      return { error: 'sessionId must be a non-empty string up to 100 characters.' };
+    }
+    sessionId = body.sessionId.trim();
+  }
+
+  const hasText = body.text !== undefined;
+  const hasPages = Array.isArray(rag.data.pages);
+  const hasDocuments = Array.isArray(rag.data.documents);
+  const hasChunks = Array.isArray(rag.data.chunks);
+  const inlineSourceCount = [hasFile, hasText, hasPages, hasDocuments, hasChunks].filter(Boolean).length;
+
+  if (inlineSourceCount > 1) {
+    return {
+      error: 'Provide only one inline document source: uploaded file, "text", "pages", "documents", or "chunks".',
+    };
+  }
+
+  if (inlineSourceCount > 0 && rag.data.documentIds && rag.data.documentIds.length > 0) {
+    return {
+      error: 'Provide either "documentIds" (to query indexed documents) or an inline document source, not both.',
+    };
+  }
+
+  return {
+    data: {
+      ...rag.data,
+      sessionId,
+      hasInlineSource: inlineSourceCount === 1,
+    },
+  };
+}

@@ -1,14 +1,10 @@
-import { callLlm, LlmServiceError } from '../services/llmService.js';
+import { callLlm } from '../services/llmService.js';
 import { askStructuredQa } from '../services/qaPromptService.js';
-import {
-  DocumentParseError,
-  parseDocumentFile,
-  parsePlainTextInput,
-} from '../services/documentParserService.js';
-import { ChunkingError } from '../services/chunkingService.js';
+import { parseDocumentFile, parsePlainTextInput } from '../services/documentParserService.js';
 import { runChunkAndEmbedPipeline } from '../services/ingestionPipelineService.js';
-import { RetrievalError } from '../services/retrievalService.js';
+import { formatChunkSummary } from '../services/documentStoreService.js';
 import { runFullRagPipeline } from '../services/ragPipelineService.js';
+import { handlePipelineError } from '../middlewares/errorHandler.js';
 import {
   validateLlmPromptInput,
   validatePipelinePart1Options,
@@ -34,12 +30,15 @@ export const runLlmTest = async (req, res, next) => {
       });
     }
 
-    const result = await callLlm({
-      prompt: data.prompt,
-      systemPrompt: DOCPULSE_SYSTEM_PROMPT,
-      maxTokens: data.maxTokens,
-      temperature: 0.2,
-    });
+    const result = await callLlm(
+      {
+        prompt: data.prompt,
+        systemPrompt: DOCPULSE_SYSTEM_PROMPT,
+        maxTokens: data.maxTokens,
+        temperature: 0.2,
+      },
+      { signal: req.abortSignal }
+    );
 
     return res.status(200).json({
       success: true,
@@ -53,14 +52,7 @@ export const runLlmTest = async (req, res, next) => {
       },
     });
   } catch (error) {
-    if (error instanceof LlmServiceError) {
-      return res.status(error.statusCode).json({
-        success: false,
-        code: error.code,
-        message: error.message,
-      });
-    }
-    return next(error);
+    return handlePipelineError(error, req, res, next);
   }
 };
 
@@ -79,11 +71,14 @@ export const testStructuredPrompt = async (req, res, next) => {
       });
     }
 
-    const result = await askStructuredQa({
-      question: data.question,
-      chunks: data.chunks,
-      maxTokens: data.maxTokens,
-    });
+    const result = await askStructuredQa(
+      {
+        question: data.question,
+        chunks: data.chunks,
+        maxTokens: data.maxTokens,
+      },
+      { signal: req.abortSignal }
+    );
 
     return res.status(200).json({
       success: true,
@@ -91,14 +86,7 @@ export const testStructuredPrompt = async (req, res, next) => {
       data: result,
     });
   } catch (error) {
-    if (error instanceof LlmServiceError) {
-      return res.status(error.statusCode).json({
-        success: false,
-        code: error.code,
-        message: error.message,
-      });
-    }
-    return next(error);
+    return handlePipelineError(error, req, res, next);
   }
 };
 
@@ -147,14 +135,7 @@ export const parseDocument = async (req, res, next) => {
       data: parsed,
     });
   } catch (error) {
-    if (error instanceof DocumentParseError) {
-      return res.status(error.statusCode).json({
-        success: false,
-        code: error.code,
-        message: error.message,
-      });
-    }
-    return next(error);
+    return handlePipelineError(error, req, res, next);
   }
 };
 
@@ -200,27 +181,21 @@ export const runPipelinePart1 = async (req, res, next) => {
       ? await parseDocumentFile(req.file, { title: body.title })
       : null;
 
-    const result = await runChunkAndEmbedPipeline({
-      parsedDocument,
-      text: body.text,
-      title: body.title,
-      pages: options.pages,
-      chunkSize: options.chunkSize,
-      chunkOverlap: options.chunkOverlap,
-    });
+    const result = await runChunkAndEmbedPipeline(
+      {
+        parsedDocument,
+        text: body.text,
+        title: body.title,
+        pages: options.pages,
+        chunkSize: options.chunkSize,
+        chunkOverlap: options.chunkOverlap,
+      },
+      { signal: req.abortSignal }
+    );
 
-    const formattedChunks = result.chunks.map((chunk) => ({
-      chunkId: chunk.chunkId,
-      chunkIndex: chunk.chunkIndex,
-      pageNumber: chunk.pageNumber,
-      documentTitle: chunk.documentTitle,
-      charCount: chunk.charCount,
-      wordCount: chunk.wordCount,
-      content: chunk.content,
-      embeddingDimensions: chunk.embeddingDimensions,
-      embeddingPreview: chunk.embedding.slice(0, 6),
-      ...(options.includeVectors ? { embedding: chunk.embedding } : {}),
-    }));
+    const formattedChunks = result.chunks.map((chunk) =>
+      formatChunkSummary(chunk, { includeVectors: options.includeVectors })
+    );
 
     return res.status(200).json({
       success: true,
@@ -233,18 +208,7 @@ export const runPipelinePart1 = async (req, res, next) => {
       },
     });
   } catch (error) {
-    if (
-      error instanceof DocumentParseError ||
-      error instanceof ChunkingError ||
-      error instanceof LlmServiceError
-    ) {
-      return res.status(error.statusCode).json({
-        success: false,
-        code: error.code,
-        message: error.message,
-      });
-    }
-    return next(error);
+    return handlePipelineError(error, req, res, next);
   }
 };
 
@@ -292,22 +256,25 @@ export const runPipelinePart2 = async (req, res, next) => {
       ? await parseDocumentFile(req.file, { title: body.title })
       : null;
 
-    const result = await runFullRagPipeline({
-      question: input.question,
-      parsedDocument,
-      text: body.text,
-      title: body.title,
-      pages: input.pages,
-      documents: input.documents,
-      chunks: input.chunks,
-      documentIds: input.documentIds,
-      chunkSize: input.chunkSize,
-      chunkOverlap: input.chunkOverlap,
-      topK: input.topK,
-      minSimilarity: input.minSimilarity,
-      maxTokens: input.maxTokens,
-      temperature: input.temperature,
-    });
+    const result = await runFullRagPipeline(
+      {
+        question: input.question,
+        parsedDocument,
+        text: body.text,
+        title: body.title,
+        pages: input.pages,
+        documents: input.documents,
+        chunks: input.chunks,
+        documentIds: input.documentIds,
+        chunkSize: input.chunkSize,
+        chunkOverlap: input.chunkOverlap,
+        topK: input.topK,
+        minSimilarity: input.minSimilarity,
+        maxTokens: input.maxTokens,
+        temperature: input.temperature,
+      },
+      { signal: req.abortSignal }
+    );
 
     return res.status(200).json({
       success: true,
@@ -315,18 +282,6 @@ export const runPipelinePart2 = async (req, res, next) => {
       data: result,
     });
   } catch (error) {
-    if (
-      error instanceof DocumentParseError ||
-      error instanceof ChunkingError ||
-      error instanceof RetrievalError ||
-      error instanceof LlmServiceError
-    ) {
-      return res.status(error.statusCode).json({
-        success: false,
-        code: error.code,
-        message: error.message,
-      });
-    }
-    return next(error);
+    return handlePipelineError(error, req, res, next);
   }
 };

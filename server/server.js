@@ -4,6 +4,8 @@ import cors from 'cors';
 import { createCorsOptions } from './config/env.js';
 import healthRoutes from './routes/healthRoutes.js';
 import aiRoutes from './routes/aiRoutes.js';
+import documentRoutes from './routes/documentRoutes.js';
+import chatRoutes from './routes/chatRoutes.js';
 import { notFound, errorHandler } from './middlewares/errorHandler.js';
 
 dotenv.config();
@@ -21,6 +23,11 @@ app.get('/', (_req, res) => {
     version: '1.0.0',
     endpoints: {
       health: 'GET /health',
+      uploadDocument: 'POST /api/documents/upload',
+      listDocuments: 'GET /api/documents',
+      getDocument: 'GET /api/documents/:id',
+      deleteDocument: 'DELETE /api/documents/:id',
+      askQuestion: 'POST /api/chat/ask',
       aiTest: 'POST /api/ai/test',
       promptTest: 'POST /api/ai/prompt-test',
       parseDocument: 'POST /api/ai/documents/parse',
@@ -31,6 +38,8 @@ app.get('/', (_req, res) => {
 });
 
 app.use('/', healthRoutes);
+app.use('/api/documents', documentRoutes);
+app.use('/api/chat', chatRoutes);
 app.use('/api/ai', aiRoutes);
 
 app.use(notFound);
