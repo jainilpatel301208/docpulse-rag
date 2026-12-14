@@ -1,3 +1,5 @@
+const DEV_FALLBACK_JWT_SECRET = 'docpulse_dev_only_secret_change_in_production';
+
 const LLM_PROVIDER_PRESETS = {
   gemini: {
     wireFormat: 'gemini',
@@ -166,4 +168,46 @@ export function createCorsOptions() {
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   };
+}
+
+/**
+ * Resolves the JWT signing/verification secret (reusing Track A pattern).
+ * In production, JWT_SECRET must be explicitly provided via environment variables.
+ */
+export function getJwtSecret(env = process.env) {
+  const configured = typeof env.JWT_SECRET === 'string' ? env.JWT_SECRET.trim() : '';
+  if (configured) {
+    return configured;
+  }
+
+  if (env.NODE_ENV === 'production') {
+    throw new Error('FATAL: JWT_SECRET environment variable is required in production.');
+  }
+
+  return DEV_FALLBACK_JWT_SECRET;
+}
+
+/**
+ * Validates required environment variables before starting in production.
+ */
+export function validateProductionEnv(env = process.env) {
+  if (env.NODE_ENV !== 'production') {
+    return { valid: true, missing: [] };
+  }
+
+  const missing = [];
+  if (!env.MONGODB_URI || !env.MONGODB_URI.trim()) {
+    missing.push('MONGODB_URI');
+  }
+  if (!env.JWT_SECRET || !env.JWT_SECRET.trim()) {
+    missing.push('JWT_SECRET');
+  }
+
+  if (missing.length > 0) {
+    throw new Error(
+      `Missing required production environment variables: ${missing.join(', ')}`
+    );
+  }
+
+  return { valid: true, missing: [] };
 }

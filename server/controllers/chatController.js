@@ -1,13 +1,23 @@
 import { parseDocumentFile } from '../services/documentParserService.js';
 import { getIndexedChunksForQuery } from '../services/documentStoreService.js';
 import { runFullRagPipeline } from '../services/ragPipelineService.js';
+import {
+  deleteChatSessionById,
+  getChatSessionById,
+  listChatSessions,
+  saveChatTurn,
+} from '../services/chatHistoryService.js';
 import { handlePipelineError } from '../middlewares/errorHandler.js';
-import { validateChatAskInput } from '../utils/validation.js';
+import {
+  validateChatAskInput,
+  validateHistoryListQuery,
+  validateSessionIdParam,
+} from '../utils/validation.js';
 
 /**
- * @desc   Ask a grounded question against indexed library documents or inline context
+ * @desc   Ask a grounded question against indexed library documents or inline context and persist to user's history
  * @route  POST /api/chat/ask
- * @access Public (Day 22 REST API; Track A JWT auth & session persistence added in Day 23)
+ * @access Private (JWT)
  */
 export const askQuestion = async (req, res, next) => {
   try {
@@ -33,7 +43,7 @@ export const askQuestion = async (req, res, next) => {
         parsedDocument = await parseDocumentFile(req.file, { title: body.title });
       }
     } else {
-      const indexLookup = getIndexedChunksForQuery({
+      const indexLookup = await getIndexedChunksForQuery({
         documentIds: input.documentIds,
         userId,
       });
@@ -84,16 +94,145 @@ export const askQuestion = async (req, res, next) => {
       return;
     }
 
+    const persisted = await saveChatTurn({
+      userId,
+      sessionId: input.sessionId,
+      question: input.question,
+      documentIds: resolvedDocumentIds,
+      ragResult: result,
+    });
+
+    if (persisted.unauthorizedSession) {
+      return res.status(404).json({
+        success: false,
+        code: 'SESSION_NOT_FOUND',
+        message: `Chat session "${input.sessionId}" was not found.`,
+      });
+    }
+
     return res.status(200).json({
       success: true,
       message: 'Answer generated successfully.',
       data: {
         ...result,
-        sessionId: input.sessionId,
+        sessionId: persisted.session.sessionId,
+        sessionTitle: persisted.session.title,
+        messageId: persisted.assistantMessage.messageId,
         documentIds: resolvedDocumentIds,
       },
     });
   } catch (error) {
     return handlePipelineError(error, req, res, next);
+  }
+};
+
+/**
+ * @desc   List authenticated user's saved Q&A chat sessions (newest activity first)
+ * @route  GET /api/chat/history?search=&page=1&limit=10
+ * @access Private (JWT)
+ */
+export const getChatHistory = async (req, res, next) => {
+  try {
+    const { data: query, error } = validateHistoryListQuery(req.query);
+    if (error) {
+      return res.status(400).json({
+        success: false,
+        code: 'INVALID_QUERY_PARAMS',
+        message: error,
+      });
+    }
+
+    const userId = req.user?._id ? String(req.user._id) : null;
+    const result = await listChatSessions({
+      userId,
+      search: query.search,
+      page: query.page,
+      limit: query.limit,
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: 'Chat history fetched successfully.',
+      data: result,
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+/**
+ * @desc   Get a single saved chat session with all messages and citations
+ * @route  GET /api/chat/history/:sessionId
+ * @access Private (JWT)
+ */
+export const getChatHistorySession = async (req, res, next) => {
+  try {
+    const { data: sessionId, error } = validateSessionIdParam(req.params.sessionId);
+    if (error) {
+      return res.status(400).json({
+        success: false,
+        code: 'INVALID_SESSION_ID',
+        message: error,
+      });
+    }
+
+    const userId = req.user?._id ? String(req.user._id) : null;
+    const session = await getChatSessionById(sessionId, { userId });
+
+    if (!session) {
+      return res.status(404).json({
+        success: false,
+        code: 'SESSION_NOT_FOUND',
+        message: `Chat session "${sessionId}" was not found.`,
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: 'Chat session fetched successfully.',
+      data: { session },
+    });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+/**
+ * @desc   Delete a single saved chat session owned by the authenticated user
+ * @route  DELETE /api/chat/history/:sessionId
+ * @access Private (JWT)
+ */
+export const deleteChatHistorySession = async (req, res, next) => {
+  try {
+    const { data: sessionId, error } = validateSessionIdParam(req.params.sessionId);
+    if (error) {
+      return res.status(400).json({
+        success: false,
+        code: 'INVALID_SESSION_ID',
+        message: error,
+      });
+    }
+
+    const userId = req.user?._id ? String(req.user._id) : null;
+    const deleted = await deleteChatSessionById(sessionId, { userId });
+
+    if (!deleted) {
+      return res.status(404).json({
+        success: false,
+        code: 'SESSION_NOT_FOUND',
+        message: `Chat session "${sessionId}" was not found.`,
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: `Chat session "${deleted.title}" deleted successfully.`,
+      data: {
+        deletedSessionId: deleted.sessionId,
+        session: deleted,
+      },
+    });
+  } catch (error) {
+    return next(error);
   }
 };

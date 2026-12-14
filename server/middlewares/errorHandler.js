@@ -56,6 +56,35 @@ export const errorHandler = (err, req, res, _next) => {
     });
   }
 
+  if (err.name === 'ValidationError') {
+    const message = Object.values(err.errors || {})
+      .map((e) => e.message)
+      .join(' ');
+    return res.status(400).json({
+      success: false,
+      code: 'VALIDATION_ERROR',
+      message: message || 'Validation failed.',
+    });
+  }
+
+  if (err.name === 'CastError') {
+    return res.status(404).json({
+      success: false,
+      code: 'INVALID_RESOURCE_ID',
+      message: 'Invalid resource ID format.',
+    });
+  }
+
+  if (err.code === 11000) {
+    const fields = Object.keys(err.keyPattern || {});
+    const fieldName = fields[0] || 'Value';
+    return res.status(409).json({
+      success: false,
+      code: 'DUPLICATE_KEY',
+      message: `${fieldName} already exists.`,
+    });
+  }
+
   if (err.name === 'TimeoutError' || err.code === 'REQUEST_TIMEOUT') {
     return res.status(504).json({
       success: false,

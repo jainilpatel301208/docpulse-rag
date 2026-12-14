@@ -18,7 +18,7 @@ import {
 /**
  * @desc   Upload/ingest a PDF, text, or pages payload, chunk & embed it, and store in the index
  * @route  POST /api/documents/upload
- * @access Public (Day 22 REST API; Track A JWT auth added in Day 23)
+ * @access Private (JWT)
  */
 export const uploadDocument = async (req, res, next) => {
   try {
@@ -78,7 +78,7 @@ export const uploadDocument = async (req, res, next) => {
       return;
     }
 
-    const saved = saveDocumentRecord({
+    const saved = await saveDocumentRecord({
       documentId,
       userId,
       filename: req.file?.originalname || null,
@@ -107,9 +107,9 @@ export const uploadDocument = async (req, res, next) => {
 /**
  * @desc   List indexed documents with optional search and pagination
  * @route  GET /api/documents?search=&page=1&limit=10
- * @access Public (Day 22 REST API; Track A JWT auth added in Day 23)
+ * @access Private (JWT)
  */
-export const getDocuments = (req, res, next) => {
+export const getDocuments = async (req, res, next) => {
   try {
     const { data: query, error } = validateDocumentListQuery(req.query);
     if (error) {
@@ -121,7 +121,7 @@ export const getDocuments = (req, res, next) => {
     }
 
     const userId = req.user?._id ? String(req.user._id) : null;
-    const result = listDocuments({
+    const result = await listDocuments({
       userId,
       search: query.search,
       page: query.page,
@@ -141,9 +141,9 @@ export const getDocuments = (req, res, next) => {
 /**
  * @desc   Get a single indexed document and its chunks by ID
  * @route  GET /api/documents/:id
- * @access Public (Day 22 REST API; Track A JWT auth added in Day 23)
+ * @access Private (JWT)
  */
-export const getDocumentById = (req, res, next) => {
+export const getDocumentById = async (req, res, next) => {
   try {
     const { data: documentId, error } = validateDocumentIdParam(req.params.id);
     if (error) {
@@ -156,7 +156,7 @@ export const getDocumentById = (req, res, next) => {
 
     const includeVectors = req.query?.includeVectors === 'true';
     const userId = req.user?._id ? String(req.user._id) : null;
-    const record = getDocumentRecord(documentId, { userId, includeVectors });
+    const record = await getDocumentRecord(documentId, { userId, includeVectors });
 
     if (!record) {
       return res.status(404).json({
@@ -179,9 +179,9 @@ export const getDocumentById = (req, res, next) => {
 /**
  * @desc   Delete an indexed document and its chunks by ID
  * @route  DELETE /api/documents/:id
- * @access Public (Day 22 REST API; Track A JWT auth added in Day 23)
+ * @access Private (JWT)
  */
-export const deleteDocument = (req, res, next) => {
+export const deleteDocument = async (req, res, next) => {
   try {
     const { data: documentId, error } = validateDocumentIdParam(req.params.id);
     if (error) {
@@ -193,7 +193,7 @@ export const deleteDocument = (req, res, next) => {
     }
 
     const userId = req.user?._id ? String(req.user._id) : null;
-    const deleted = deleteDocumentRecord(documentId, { userId });
+    const deleted = await deleteDocumentRecord(documentId, { userId });
 
     if (!deleted) {
       return res.status(404).json({

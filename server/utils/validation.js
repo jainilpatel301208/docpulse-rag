@@ -300,25 +300,131 @@ export function validateRagPipelineInput(body = {}) {
 }
 
 const DOCUMENT_ID_PATTERN = /^[a-zA-Z0-9_-]{3,80}$/;
+const SESSION_ID_PATTERN = /^[a-zA-Z0-9_-]{3,100}$/;
+const USERNAME_REGEX = /^[a-zA-Z0-9_]+$/;
+const EMAIL_REGEX = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
 
 /**
- * Validates a document ID route parameter.
+ * Escapes special RegExp characters for safe MongoDB $regex searches.
  */
-export function validateDocumentIdParam(rawId) {
+export function escapeRegex(value) {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * Validates signup payload (reused from Track A auth pattern).
+ */
+export function validateSignupInput(body) {
+  const { username, email, password } = body || {};
+
+  if (username === undefined || email === undefined || password === undefined) {
+    return {
+      error: 'Please provide all required fields: username, email, and password.',
+    };
+  }
+
+  if (
+    typeof username !== 'string' ||
+    typeof email !== 'string' ||
+    typeof password !== 'string'
+  ) {
+    return {
+      error: 'Username, email, and password must be text strings.',
+    };
+  }
+
+  const trimmedUsername = username.trim().toLowerCase();
+  if (trimmedUsername.length < 3) {
+    return { error: 'Username must be at least 3 characters long.' };
+  }
+  if (trimmedUsername.length > 30) {
+    return { error: 'Username cannot exceed 30 characters.' };
+  }
+  if (!USERNAME_REGEX.test(trimmedUsername)) {
+    return { error: 'Username can only contain alphanumeric characters and underscores.' };
+  }
+
+  const trimmedEmail = email.trim().toLowerCase();
+  if (trimmedEmail.length > 254 || !EMAIL_REGEX.test(trimmedEmail)) {
+    return { error: 'Please provide a valid email address.' };
+  }
+
+  if (!password.trim()) {
+    return { error: 'Password cannot be empty or whitespace only.' };
+  }
+  if (password.length < 6) {
+    return { error: 'Password must be at least 6 characters long.' };
+  }
+  if (password.length > 128) {
+    return { error: 'Password cannot exceed 128 characters.' };
+  }
+
+  return {
+    data: {
+      username: trimmedUsername,
+      email: trimmedEmail,
+      password,
+    },
+  };
+}
+
+/**
+ * Validates login payload supporting email or username (reused from Track A auth pattern).
+ */
+export function validateLoginInput(body) {
+  const { email, username, password } = body || {};
+  const identifier = email !== undefined ? email : username;
+
+  if (identifier === undefined || password === undefined) {
+    return { error: 'Please provide email/username and password.' };
+  }
+
+  if (typeof identifier !== 'string' || typeof password !== 'string') {
+    return { error: 'Email/username and password must be text strings.' };
+  }
+
+  const trimmedIdentifier = identifier.trim().toLowerCase();
+  if (!trimmedIdentifier || !password) {
+    return { error: 'Please provide email/username and password.' };
+  }
+
+  return {
+    data: {
+      identifier: trimmedIdentifier,
+      password,
+    },
+  };
+}
+
+function validateIdToken(rawId, label, pattern) {
   if (typeof rawId !== 'string' || !rawId.trim()) {
-    return { error: 'Document ID is required.' };
+    return { error: `${label} is required.` };
   }
   const cleanId = rawId.trim();
-  if (!DOCUMENT_ID_PATTERN.test(cleanId)) {
-    return { error: 'Invalid document ID format.' };
+  if (!pattern.test(cleanId)) {
+    return { error: `Invalid ${label} format.` };
   }
   return { data: cleanId };
 }
 
 /**
- * Validates pagination and search query parameters for GET /api/documents.
+ * Validates a document ID route parameter.
  */
-export function validateDocumentListQuery(query = {}) {
+export function validateDocumentIdParam(rawId) {
+  return validateIdToken(rawId, 'document ID', DOCUMENT_ID_PATTERN);
+}
+
+/**
+ * Validates a chat session ID route parameter.
+ */
+export function validateSessionIdParam(rawId) {
+  return validateIdToken(rawId, 'session ID', SESSION_ID_PATTERN);
+}
+
+/**
+ * Validates pagination and search query parameters for list endpoints.
+ */
+function validatePaginatedSearchQuery(query = {}) {
   const search = typeof query.search === 'string' ? query.search.trim().slice(0, 120) : '';
 
   let page = 1;
@@ -349,6 +455,20 @@ export function validateDocumentListQuery(query = {}) {
 }
 
 /**
+ * Validates pagination and search query parameters for GET /api/documents.
+ */
+export function validateDocumentListQuery(query = {}) {
+  return validatePaginatedSearchQuery(query);
+}
+
+/**
+ * Validates pagination and search query parameters for GET /api/chat/history.
+ */
+export function validateHistoryListQuery(query = {}) {
+  return validatePaginatedSearchQuery(query);
+}
+
+/**
  * Validates parameters for POST /api/chat/ask (indexed library or inline context).
  */
 export function validateChatAskInput(body = {}, { hasFile = false } = {}) {
@@ -371,10 +491,11 @@ export function validateChatAskInput(body = {}, { hasFile = false } = {}) {
 
   let sessionId = null;
   if (body.sessionId !== undefined && body.sessionId !== null && body.sessionId !== '') {
-    if (typeof body.sessionId !== 'string' || !body.sessionId.trim() || body.sessionId.trim().length > 100) {
-      return { error: 'sessionId must be a non-empty string up to 100 characters.' };
+    const sessionCheck = validateSessionIdParam(body.sessionId);
+    if (sessionCheck.error) {
+      return { error: sessionCheck.error };
     }
-    sessionId = body.sessionId.trim();
+    sessionId = sessionCheck.data;
   }
 
   const hasText = body.text !== undefined;
