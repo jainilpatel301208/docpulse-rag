@@ -206,6 +206,14 @@ export async function runFullRagPipeline(
   }
 
   const startedAt = Date.now();
+  const emitProgress =
+    typeof runtimeOptions.onProgress === 'function' ? runtimeOptions.onProgress : () => {};
+
+  emitProgress({
+    stage: 'retrieving',
+    message: 'Embedding question and searching your indexed document chunks...',
+  });
+
   const {
     candidateChunks,
     ingestionSummary,
@@ -241,6 +249,22 @@ export async function runFullRagPipeline(
     },
     runtimeOptions
   );
+
+  emitProgress({
+    stage: 'retrieved',
+    message:
+      retrieval.retrievedChunks.length > 0
+        ? `Retrieved ${retrieval.retrievedChunks.length} matching chunk${retrieval.retrievedChunks.length === 1 ? '' : 's'}. Generating grounded answer...`
+        : 'No matching chunks met the similarity threshold. Preparing safe fallback...',
+    retrieval: {
+      topK: retrieval.topK,
+      minSimilarity: retrieval.minSimilarity,
+      candidateCount: retrieval.candidateCount,
+      matchedCount: retrieval.matchedCount,
+      topScore: retrieval.topScore,
+      retrievedChunks: summarizeRetrievedChunks(retrieval.retrievedChunks),
+    },
+  });
 
   let qaResult;
   let fallbackTriggered = false;

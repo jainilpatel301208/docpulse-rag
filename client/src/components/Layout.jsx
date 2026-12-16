@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { FileText, LogOut, SearchCheck, User } from 'lucide-react';
+import { FileText, History, LogOut, SearchCheck, User } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { healthApi } from '../services/api';
 
@@ -60,6 +60,13 @@ export default function Layout() {
             >
               <SearchCheck size={16} aria-hidden="true" />
               <span>Q&amp;A Studio</span>
+            </NavLink>
+            <NavLink
+              to="/history"
+              className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}
+            >
+              <History size={16} aria-hidden="true" />
+              <span>History</span>
             </NavLink>
           </nav>
         </div>

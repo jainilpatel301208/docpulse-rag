@@ -5,6 +5,7 @@ import { ProtectedRoute, PublicOnlyRoute } from './components/RouteGuards';
 import LoginPage from './pages/LoginPage';
 import SignupPage from './pages/SignupPage';
 import WorkspacePage from './pages/WorkspacePage';
+import HistoryPage from './pages/HistoryPage';
 import NotFoundPage from './pages/NotFoundPage';
 
 export default function App() {
@@ -24,6 +25,7 @@ export default function App() {
           <Route element={<ProtectedRoute />}>
             <Route element={<Layout />}>
               <Route path="/workspace" element={<WorkspacePage />} />
+              <Route path="/history" element={<HistoryPage />} />
             </Route>
           </Route>
 

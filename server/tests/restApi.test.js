@@ -392,6 +392,7 @@ test('GET / exposes REST API catalog including auth/history, and malformed JSON 
   assert.equal(indexBody.endpoints.getDocument, 'GET /api/documents/:id');
   assert.equal(indexBody.endpoints.deleteDocument, 'DELETE /api/documents/:id');
   assert.equal(indexBody.endpoints.askQuestion, 'POST /api/chat/ask');
+  assert.equal(indexBody.endpoints.askQuestionStream, 'POST /api/chat/ask/stream');
   assert.equal(indexBody.endpoints.chatHistory, 'GET /api/chat/history');
 
   const unauthRes = await fetch(`${baseUrl}/api/documents`);
@@ -703,4 +704,122 @@ test('Postman collection JSON is valid and references Auth, Documents, Chat, and
   assert.ok(serialized.includes('/api/chat/ask'));
   assert.ok(serialized.includes('/api/chat/history'));
   assert.ok(serialized.includes('/health'));
+});
+
+function parseSsePayloads(rawText) {
+  return rawText
+    .split(/\r?\n\r?\n/)
+    .map((block) => block.trim())
+    .filter(Boolean)
+    .map((block) => {
+      const lines = block.split(/\r?\n/);
+      let event = 'message';
+      let data = '';
+      for (const line of lines) {
+        if (line.startsWith('event:')) event = line.slice(6).trim();
+        else if (line.startsWith('data:')) data += line.slice(5).trimStart();
+      }
+      return { event, data: data ? JSON.parse(data) : null };
+    });
+}
+
+test('POST /api/chat/ask/stream emits stage status, retrieval, delta chunks, and persists session on done', async () => {
+  const token = await signupTestUser();
+  const authHeaders = {
+    Authorization: `Bearer ${token}`,
+    'Content-Type': 'application/json',
+  };
+
+  const uploadRes = await fetch(`${baseUrl}/api/documents/upload`, {
+    method: 'POST',
+    headers: authHeaders,
+    body: JSON.stringify({
+      title: 'Streaming Spec',
+      text: 'DocPulse streams grounded answers using Server-Sent Events with page citations.',
+    }),
+  });
+  assert.equal(uploadRes.status, 201);
+  const docId = (await uploadRes.json()).data.document.documentId;
+
+  const badStreamRes = await fetch(`${baseUrl}/api/chat/ask/stream`, {
+    method: 'POST',
+    headers: authHeaders,
+    body: JSON.stringify({ question: 'No' }),
+  });
+  assert.equal(badStreamRes.status, 400);
+  assert.equal((await badStreamRes.json()).code, 'INVALID_CHAT_INPUT');
+
+  const streamRes = await fetch(`${baseUrl}/api/chat/ask/stream`, {
+    method: 'POST',
+    headers: authHeaders,
+    body: JSON.stringify({
+      question: 'How does DocPulse stream answers?',
+      documentIds: [docId],
+      minSimilarity: 0.1,
+    }),
+  });
+  assert.equal(streamRes.status, 200);
+  assert.match(streamRes.headers.get('content-type') || '', /text\/event-stream/i);
+
+  const rawBody = await streamRes.text();
+  const events = parseSsePayloads(rawBody);
+  const eventNames = events.map((e) => e.event);
+
+  assert.ok(eventNames.includes('status'));
+  assert.ok(eventNames.includes('retrieval'));
+  assert.ok(eventNames.includes('delta'));
+  assert.equal(eventNames[eventNames.length - 1], 'done');
+
+  const deltas = events.filter((e) => e.event === 'delta');
+  const lastDelta = deltas[deltas.length - 1].data;
+  const doneEvent = events.find((e) => e.event === 'done').data;
+
+  assert.equal(doneEvent.success, true);
+  assert.equal(lastDelta.answerSoFar.trim(), doneEvent.data.answer.trim());
+  assert.equal(doneEvent.data.grounded, true);
+  assert.ok(doneEvent.data.sessionId.startsWith('sess_'));
+
+  const historyRes = await fetch(`${baseUrl}/api/chat/history/${doneEvent.data.sessionId}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  assert.equal(historyRes.status, 200);
+  const historyBody = await historyRes.json();
+  assert.equal(historyBody.data.session.messages.length, 2);
+});
+
+test('POST /api/chat/ask/stream emits SSE error event when LLM fails mid-stream', async () => {
+  const token = await signupTestUser();
+  const authHeaders = {
+    Authorization: `Bearer ${token}`,
+    'Content-Type': 'application/json',
+  };
+
+  const uploadRes = await fetch(`${baseUrl}/api/documents/upload`, {
+    method: 'POST',
+    headers: authHeaders,
+    body: JSON.stringify({
+      title: 'Error Stream Doc',
+      text: 'Testing SSE error propagation when upstream LLM key is missing during streaming.',
+    }),
+  });
+  const docId = (await uploadRes.json()).data.document.documentId;
+
+  // Remove key after upload (still uses deterministic/mocked embedding or fails on LLM call)
+  delete process.env.LLM_API_KEY;
+
+  const streamRes = await fetch(`${baseUrl}/api/chat/ask/stream`, {
+    method: 'POST',
+    headers: authHeaders,
+    body: JSON.stringify({
+      question: 'What is being tested here?',
+      documentIds: [docId],
+      minSimilarity: 0.1,
+    }),
+  });
+  assert.equal(streamRes.status, 200);
+  const events = parseSsePayloads(await streamRes.text());
+  const errorEvent = events.find((e) => e.event === 'error');
+  assert.ok(errorEvent);
+  assert.equal(errorEvent.data.success, false);
+  assert.equal(errorEvent.data.statusCode, 503);
 });

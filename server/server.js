@@ -34,6 +34,7 @@ app.get('/', (_req, res) => {
       getDocument: 'GET /api/documents/:id',
       deleteDocument: 'DELETE /api/documents/:id',
       askQuestion: 'POST /api/chat/ask',
+      askQuestionStream: 'POST /api/chat/ask/stream',
       chatHistory: 'GET /api/chat/history',
       chatHistorySession: 'GET /api/chat/history/:sessionId',
       deleteChatHistorySession: 'DELETE /api/chat/history/:sessionId',

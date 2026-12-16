@@ -28,6 +28,7 @@ export default function DocumentInputPanel({
   documents,
   loadingDocs,
   docsError,
+  onRetryDocs,
   searchQuery,
   onSearchChange,
   selectedDocumentIds,
@@ -336,7 +337,14 @@ export default function DocumentInputPanel({
         {docsError && (
           <div className="alert alert-error" role="alert">
             <AlertCircle size={16} className="alert-icon" aria-hidden="true" />
-            <span>{docsError}</span>
+            <div className="alert-body">
+              <span>{docsError}</span>
+              {typeof onRetryDocs === 'function' && (
+                <button type="button" className="btn-link" onClick={onRetryDocs}>
+                  Retry loading documents
+                </button>
+              )}
+            </div>
           </div>
         )}
 

@@ -1,29 +1,135 @@
 import { useState } from 'react';
 import {
+  AlertCircle,
   AlertTriangle,
   BookOpen,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
   Clock,
+  Loader2,
   Quote,
+  RotateCw,
   ShieldCheck,
   Sparkles,
 } from 'lucide-react';
+import { formatTimestamp } from '../utils/chatTurns';
 
 function formatConfidenceLabel(confidence) {
   if (!confidence) return 'Medium';
   return confidence.charAt(0).toUpperCase() + confidence.slice(1);
 }
 
+function getStageBadgeText(stage) {
+  if (stage === 'retrieving') return 'Searching Chunks…';
+  if (stage === 'generating') return 'Generating Answer…';
+  if (stage === 'streaming') return 'Streaming Answer…';
+  return 'Thinking…';
+}
+
 /**
- * Displays the structured RAG answer, groundedness score, verifiable page/chunk citations,
- * and an expandable retrieved-context inspector.
+ * Displays a grounded RAG Q&A turn (either live-streaming as tokens arrive or finalized)
+ * with stage loading indicators, error recovery, source citations, and chunk inspector.
  */
-export default function ResultDisplay({ result }) {
+export default function ResultDisplay({
+  result,
+  streaming = false,
+  loadingStage = null,
+  pendingQuestion = '',
+  error = '',
+  onRetry = null,
+  hideEmptyState = false,
+}) {
   const [showChunks, setShowChunks] = useState(false);
 
+  if (error && !streaming && !result) {
+    return (
+      <section className="result-card result-card--error" role="alert" aria-label="Answer error">
+        <div className="alert alert-error">
+          <AlertCircle size={18} className="alert-icon" aria-hidden="true" />
+          <div className="alert-body">
+            <strong>Could not generate an answer</strong>
+            <p>{error}</p>
+          </div>
+        </div>
+        {typeof onRetry === 'function' && (
+          <div className="result-error-actions">
+            <button type="button" className="btn btn-secondary btn-sm" onClick={onRetry}>
+              <RotateCw size={15} aria-hidden="true" />
+              <span>Retry Question</span>
+            </button>
+          </div>
+        )}
+      </section>
+    );
+  }
+
+  if (streaming) {
+    const activeQuestion = pendingQuestion || result?.question || '';
+    const partialAnswer = result?.answer || '';
+    const retrievalPreview = result?.retrieval || null;
+
+    return (
+      <section
+        className="result-card result-card--streaming"
+        aria-label="Generating answer"
+        aria-live="polite"
+        aria-busy="true"
+      >
+        <div className="result-status-bar">
+          <div className="result-badges">
+            <span className="badge badge-info">
+              <Loader2 size={14} className="spin" aria-hidden="true" />
+              <span>{getStageBadgeText(loadingStage?.stage)}</span>
+            </span>
+
+            {retrievalPreview && typeof retrievalPreview.matchedCount === 'number' && (
+              <span className="badge badge-neutral">
+                <Sparkles size={14} aria-hidden="true" />
+                <span>
+                  {retrievalPreview.matchedCount} chunk
+                  {retrievalPreview.matchedCount === 1 ? '' : 's'} matched
+                </span>
+              </span>
+            )}
+          </div>
+        </div>
+
+        {activeQuestion && (
+          <div className="result-question-echo">
+            <span className="result-label">Question</span>
+            <p>{activeQuestion}</p>
+          </div>
+        )}
+
+        <div className="stage-progress-bar" role="status">
+          <span className="stage-progress-dot" aria-hidden="true" />
+          <span>
+            {loadingStage?.message || 'Retrieving relevant context from your documents…'}
+          </span>
+        </div>
+
+        <div className="result-answer-block">
+          <span className="result-label">Answer (live)</span>
+          {partialAnswer ? (
+            <div className="result-answer-text">
+              {partialAnswer}
+              <span className="streaming-cursor" aria-hidden="true" />
+            </div>
+          ) : (
+            <div className="answer-skeleton" aria-hidden="true">
+              <div className="skeleton-line skeleton-line--lg" />
+              <div className="skeleton-line skeleton-line--md" />
+              <div className="skeleton-line skeleton-line--sm" />
+            </div>
+          )}
+        </div>
+      </section>
+    );
+  }
+
   if (!result) {
+    if (hideEmptyState) return null;
     return (
       <div className="result-empty">
         <div className="result-empty-icon" aria-hidden="true">
@@ -32,7 +138,7 @@ export default function ResultDisplay({ result }) {
         <h3>Ready for grounded Q&amp;A</h3>
         <p>
           Index a PDF or text snippet on the left, enter a question above, and DocPulse will
-          retrieve matching chunks and display cited answers here.
+          retrieve matching chunks and stream cited answers here as they arrive.
         </p>
       </div>
     );
@@ -42,6 +148,7 @@ export default function ResultDisplay({ result }) {
   const citations = Array.isArray(result.citations) ? result.citations : [];
   const retrievedChunks = result.retrieval?.retrievedChunks || [];
   const overallScore = result.scoring?.overallScore;
+  const formattedTime = formatTimestamp(result.createdAt);
 
   return (
     <section className="result-card" aria-label="Answer and citations">
@@ -56,10 +163,12 @@ export default function ResultDisplay({ result }) {
             <span>{isFallback ? 'Not Found in Sources' : 'Grounded Answer'}</span>
           </span>
 
-          <span className="badge badge-neutral">
-            <ShieldCheck size={14} aria-hidden="true" />
-            <span>Confidence: {formatConfidenceLabel(result.confidence)}</span>
-          </span>
+          {result.confidence && (
+            <span className="badge badge-neutral">
+              <ShieldCheck size={14} aria-hidden="true" />
+              <span>Confidence: {formatConfidenceLabel(result.confidence)}</span>
+            </span>
+          )}
 
           {typeof overallScore === 'number' && (
             <span className="badge badge-info">
@@ -69,21 +178,28 @@ export default function ResultDisplay({ result }) {
           )}
         </div>
 
-        {result.sessionId && (
-          <span className="mono session-tag" title="Saved conversation session ID">
-            {result.sessionId}
-          </span>
-        )}
+        <div className="result-meta-right">
+          {formattedTime && <span className="result-timestamp">{formattedTime}</span>}
+          {result.sessionId && (
+            <span className="mono session-tag" title="Saved conversation session ID">
+              {result.sessionId}
+            </span>
+          )}
+        </div>
       </div>
 
-      <div className="result-question-echo">
-        <span className="result-label">Question</span>
-        <p>{result.question}</p>
-      </div>
+      {result.question && (
+        <div className="result-question-echo">
+          <span className="result-label">Question</span>
+          <p>{result.question}</p>
+        </div>
+      )}
 
       <div className="result-answer-block">
         <span className="result-label">Answer</span>
-        <div className="result-answer-text">{result.answer}</div>
+        <div className="result-answer-text">
+          {result.answer || 'No assistant response recorded for this turn.'}
+        </div>
       </div>
 
       <div className="citations-section">

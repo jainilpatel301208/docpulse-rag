@@ -5,6 +5,7 @@ import { handleDocumentUpload } from '../middlewares/uploadMiddleware.js';
 import { createRequestTimeout } from '../middlewares/timeoutMiddleware.js';
 import {
   askQuestion,
+  askQuestionStream,
   deleteChatHistorySession,
   getChatHistory,
   getChatHistorySession,
@@ -18,6 +19,7 @@ const aiRouteTimeout = createRequestTimeout(
 router.use(protect);
 
 router.post('/ask', handleDocumentUpload, aiRouteTimeout, askQuestion);
+router.post('/ask/stream', handleDocumentUpload, aiRouteTimeout, askQuestionStream);
 router.get('/history', getChatHistory);
 router.get('/history/:sessionId', getChatHistorySession);
 router.delete('/history/:sessionId', deleteChatHistorySession);

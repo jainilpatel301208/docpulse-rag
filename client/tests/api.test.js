@@ -189,3 +189,115 @@ test('documentsApi.list, uploadText, remove and chatApi.ask issue expected endpo
     globalThis.fetch = originalFetch;
   }
 });
+
+test('chatApi.askStream parses chunked SSE events and invokes status, retrieval, delta, and done callbacks', async () => {
+  const originalFetch = globalThis.fetch;
+  const encoder = new TextEncoder();
+
+  const ssePayload = [
+    'event: status\ndata: {"stage":"retrieving","message":"Searching..."}\n\n',
+    'event: retrieval\ndata: {"retrieval":{"matchedCount":2}}\n\n',
+    'event: delta\ndata: {"delta":"DocPulse ","answerSoFar":"DocPulse "}\n\n',
+    'event: delta\ndata: {"delta":"streams answers.","answerSoFar":"DocPulse streams answers."}\n\n',
+    'event: done\ndata: {"success":true,"data":{"answer":"DocPulse streams answers.","sessionId":"sess_1"}}\n\n',
+  ].join('');
+
+  // Split intentionally mid-event to exercise stream buffering
+  const chunk1 = ssePayload.slice(0, 72);
+  const chunk2 = ssePayload.slice(72, 165);
+  const chunk3 = ssePayload.slice(165);
+
+  globalThis.fetch = async (url, options) => {
+    assert.equal(url, '/api/chat/ask/stream');
+    assert.equal(options.headers.Accept, 'text/event-stream');
+    const stream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(encoder.encode(chunk1));
+        controller.enqueue(encoder.encode(chunk2));
+        controller.enqueue(encoder.encode(chunk3));
+        controller.close();
+      },
+    });
+    return new Response(stream, {
+      status: 200,
+      headers: { 'content-type': 'text/event-stream; charset=utf-8' },
+    });
+  };
+
+  try {
+    const statuses = [];
+    const retrievals = [];
+    const deltas = [];
+    const result = await chatApi.askStream(
+      { question: 'How does streaming work?' },
+      {
+        onStatus: (s) => statuses.push(s),
+        onRetrieval: (r) => retrievals.push(r),
+        onDelta: (d) => deltas.push(d),
+      }
+    );
+
+    assert.equal(statuses.length, 1);
+    assert.equal(statuses[0].stage, 'retrieving');
+    assert.equal(retrievals[0].retrieval.matchedCount, 2);
+    assert.equal(deltas.length, 2);
+    assert.equal(deltas[1].answerSoFar, 'DocPulse streams answers.');
+    assert.equal(result.data.sessionId, 'sess_1');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('chatApi.askStream surfaces SSE error events and history API endpoints use expected URLs', async () => {
+  const originalFetch = globalThis.fetch;
+  const encoder = new TextEncoder();
+
+  globalThis.fetch = async () => {
+    const stream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(
+          encoder.encode(
+            'event: error\ndata: {"success":false,"code":"LLM_NOT_CONFIGURED","message":"Missing API key","statusCode":503}\n\n'
+          )
+        );
+        controller.close();
+      },
+    });
+    return new Response(stream, {
+      status: 200,
+      headers: { 'content-type': 'text/event-stream' },
+    });
+  };
+
+  try {
+    await assert.rejects(
+      () => chatApi.askStream({ question: 'Will this fail?' }),
+      (err) => err instanceof ApiError && err.status === 503 && err.code === 'LLM_NOT_CONFIGURED'
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+
+  const calls = [];
+  globalThis.fetch = async (url, options) => {
+    calls.push({ url, method: options.method });
+    return new Response(JSON.stringify({ success: true, data: {} }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    });
+  };
+
+  try {
+    await chatApi.listHistory({ search: 'auth', page: 2, limit: 10 });
+    await chatApi.getSession('sess_42');
+    await chatApi.deleteSession('sess_42');
+
+    assert.deepEqual(calls, [
+      { url: '/api/chat/history?search=auth&page=2&limit=10', method: 'GET' },
+      { url: '/api/chat/history/sess_42', method: 'GET' },
+      { url: '/api/chat/history/sess_42', method: 'DELETE' },
+    ]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

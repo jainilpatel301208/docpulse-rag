@@ -1,15 +1,19 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
+  History,
   Loader2,
   RotateCcw,
   Send,
   SlidersHorizontal,
   Sparkles,
+  Square,
 } from 'lucide-react';
 import DocumentInputPanel from '../components/DocumentInputPanel';
 import ResultDisplay from '../components/ResultDisplay';
 import { chatApi, documentsApi } from '../services/api';
+import { groupSessionMessagesIntoTurns } from '../utils/chatTurns';
 import { MAX_QUESTION_LENGTH, validateQuestionInput } from '../utils/validation';
 
 const SAMPLE_QUESTIONS = [
@@ -19,11 +23,15 @@ const SAMPLE_QUESTIONS = [
 ];
 
 /**
- * Day 24 Core Screen:
- * Two-column Document Q&A workbench with document input/selection on the left
- * and question composer + grounded citation result display on the right.
+ * Core Document Q&A Studio (Days 24–25):
+ * Two-column workbench with document upload/selection on the left,
+ * live SSE answer streaming + stage loading indicators + error recovery on the right,
+ * and seamless session resumption from the History page.
  */
 export default function WorkspacePage() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const urlSessionId = searchParams.get('session') || '';
+
   const [documents, setDocuments] = useState([]);
   const [loadingDocs, setLoadingDocs] = useState(true);
   const [docsError, setDocsError] = useState('');
@@ -36,10 +44,18 @@ export default function WorkspacePage() {
   const [minSimilarity, setMinSimilarity] = useState(0.2);
   const [showSettings, setShowSettings] = useState(false);
 
-  const [activeSessionId, setActiveSessionId] = useState(null);
+  const [activeSessionId, setActiveSessionId] = useState(urlSessionId || null);
+  const [loadingSession, setLoadingSession] = useState(false);
+  const [sessionLoadError, setSessionLoadError] = useState('');
+
   const [asking, setAsking] = useState(false);
   const [askError, setAskError] = useState('');
-  const [latestResult, setLatestResult] = useState(null);
+  const [loadingStage, setLoadingStage] = useState(null);
+  const [pendingQuestion, setPendingQuestion] = useState('');
+  const [streamingResult, setStreamingResult] = useState(null);
+  const [threadTurns, setThreadTurns] = useState([]);
+
+  const streamAbortRef = useRef(null);
 
   const fetchDocuments = useCallback(async (search = '') => {
     setLoadingDocs(true);
@@ -61,6 +77,42 @@ export default function WorkspacePage() {
     }, 180);
     return () => clearTimeout(timer);
   }, [searchQuery, fetchDocuments]);
+
+  useEffect(() => {
+    return () => {
+      if (streamAbortRef.current) {
+        streamAbortRef.current.abort();
+      }
+    };
+  }, []);
+
+  const loadExistingSession = useCallback(async (sessionId) => {
+    if (!sessionId) return;
+    setLoadingSession(true);
+    setSessionLoadError('');
+    try {
+      const res = await chatApi.getSession(sessionId);
+      const session = res?.data?.session;
+      if (session) {
+        setActiveSessionId(session.sessionId);
+        const turns = groupSessionMessagesIntoTurns(session.messages, session.sessionId);
+        setThreadTurns(turns.reverse());
+        if (Array.isArray(session.documentIds) && session.documentIds.length > 0) {
+          setSelectedDocumentIds(session.documentIds);
+        }
+      }
+    } catch (err) {
+      setSessionLoadError(err.message || 'Unable to load the selected chat session.');
+    } finally {
+      setLoadingSession(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (urlSessionId) {
+      loadExistingSession(urlSessionId);
+    }
+  }, [urlSessionId, loadExistingSession]);
 
   const handleToggleDocument = (documentId) => {
     setSelectedDocumentIds((prev) =>
@@ -93,9 +145,8 @@ export default function WorkspacePage() {
     return `Searching ${selectedDocumentIds.length} selected document${selectedDocumentIds.length === 1 ? '' : 's'}.`;
   }, [documents.length, selectedDocumentIds.length]);
 
-  const handleAskSubmit = async (e) => {
-    e.preventDefault();
-    const validationErr = validateQuestionInput(question);
+  const executeQuestion = async (rawQuestion) => {
+    const validationErr = validateQuestionInput(rawQuestion);
     if (validationErr) {
       setQuestionError(validationErr);
       return;
@@ -106,34 +157,122 @@ export default function WorkspacePage() {
       return;
     }
 
+    if (streamAbortRef.current) {
+      streamAbortRef.current.abort();
+    }
+    const controller = new AbortController();
+    streamAbortRef.current = controller;
+
+    const cleanQuestion = rawQuestion.trim();
     setAsking(true);
     setAskError('');
     setQuestionError('');
+    setPendingQuestion(cleanQuestion);
+    setLoadingStage({
+      stage: 'retrieving',
+      message: 'Embedding question and searching your indexed document chunks…',
+    });
+    setStreamingResult({
+      question: cleanQuestion,
+      answer: '',
+      retrieval: null,
+    });
 
     try {
-      const res = await chatApi.ask({
-        question,
-        documentIds: selectedDocumentIds.length > 0 ? selectedDocumentIds : undefined,
-        sessionId: activeSessionId,
-        topK,
-        minSimilarity,
-      });
-      const data = res?.data || null;
-      setLatestResult(data);
-      if (data?.sessionId) {
-        setActiveSessionId(data.sessionId);
+      const res = await chatApi.askStream(
+        {
+          question: cleanQuestion,
+          documentIds: selectedDocumentIds.length > 0 ? selectedDocumentIds : undefined,
+          sessionId: activeSessionId,
+          topK,
+          minSimilarity,
+        },
+        {
+          signal: controller.signal,
+          onStatus: (statusPayload) => {
+            setLoadingStage(statusPayload);
+          },
+          onRetrieval: (retrievalPayload) => {
+            setStreamingResult((prev) => ({
+              ...(prev || { question: cleanQuestion, answer: '' }),
+              retrieval: retrievalPayload?.retrieval || null,
+            }));
+          },
+          onDelta: (deltaPayload) => {
+            setStreamingResult((prev) => ({
+              ...(prev || { question: cleanQuestion }),
+              answer:
+                typeof deltaPayload?.answerSoFar === 'string'
+                  ? deltaPayload.answerSoFar
+                  : `${prev?.answer || ''}${deltaPayload?.delta || ''}`,
+            }));
+          },
+        }
+      );
+
+      const finalData = res?.data || null;
+      if (finalData) {
+        const finalizedTurn = {
+          ...finalData,
+          id: finalData.messageId || `turn-${Date.now()}`,
+          createdAt: new Date().toISOString(),
+        };
+        setThreadTurns((prev) => [finalizedTurn, ...prev]);
+        setQuestion('');
+        if (finalData.sessionId) {
+          setActiveSessionId(finalData.sessionId);
+          setSearchParams(
+            (prev) => {
+              const next = new URLSearchParams(prev);
+              next.set('session', finalData.sessionId);
+              return next;
+            },
+            { replace: true }
+          );
+        }
       }
     } catch (err) {
-      setAskError(err.message || 'Unable to generate an answer right now.');
+      if (err?.name === 'AbortError') {
+        setAskError('Answer generation was cancelled.');
+      } else {
+        setAskError(err.message || 'Unable to generate an answer right now.');
+      }
     } finally {
+      if (streamAbortRef.current === controller) {
+        streamAbortRef.current = null;
+      }
       setAsking(false);
+      setLoadingStage(null);
+      setPendingQuestion('');
+      setStreamingResult(null);
+    }
+  };
+
+  const handleAskSubmit = async (e) => {
+    e.preventDefault();
+    await executeQuestion(question);
+  };
+
+  const handleStopGeneration = () => {
+    if (streamAbortRef.current) {
+      streamAbortRef.current.abort();
     }
   };
 
   const handleStartNewThread = () => {
+    if (streamAbortRef.current) {
+      streamAbortRef.current.abort();
+    }
     setActiveSessionId(null);
-    setLatestResult(null);
+    setThreadTurns([]);
     setAskError('');
+    setSessionLoadError('');
+    setStreamingResult(null);
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.delete('session');
+      return next;
+    }, { replace: true });
   };
 
   return (
@@ -143,6 +282,7 @@ export default function WorkspacePage() {
           documents={documents}
           loadingDocs={loadingDocs}
           docsError={docsError}
+          onRetryDocs={() => fetchDocuments(searchQuery)}
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
           selectedDocumentIds={selectedDocumentIds}
@@ -161,7 +301,11 @@ export default function WorkspacePage() {
               </div>
 
               <div className="header-actions">
-                {activeSessionId && (
+                <Link to="/history" className="btn btn-ghost btn-sm" title="Browse saved sessions">
+                  <History size={15} aria-hidden="true" />
+                  <span>History</span>
+                </Link>
+                {(activeSessionId || threadTurns.length > 0) && (
                   <button
                     type="button"
                     className="btn btn-ghost btn-sm"
@@ -183,6 +327,31 @@ export default function WorkspacePage() {
                 </button>
               </div>
             </div>
+
+            {loadingSession && (
+              <div className="stage-progress-bar" role="status" aria-live="polite">
+                <Loader2 size={15} className="spin" aria-hidden="true" />
+                <span>Loading saved conversation thread…</span>
+              </div>
+            )}
+
+            {sessionLoadError && (
+              <div className="alert alert-error" role="alert">
+                <AlertCircle size={17} className="alert-icon" aria-hidden="true" />
+                <div className="alert-body">
+                  <span>{sessionLoadError}</span>
+                  {urlSessionId && (
+                    <button
+                      type="button"
+                      className="btn-link"
+                      onClick={() => loadExistingSession(urlSessionId)}
+                    >
+                      Retry loading session
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
 
             {showSettings && (
               <div className="settings-drawer">
@@ -218,13 +387,6 @@ export default function WorkspacePage() {
             )}
 
             <form className="form-stack-compact" onSubmit={handleAskSubmit} noValidate>
-              {askError && (
-                <div className="alert alert-error" role="alert">
-                  <AlertCircle size={17} className="alert-icon" aria-hidden="true" />
-                  <span>{askError}</span>
-                </div>
-              )}
-
               <div className="field">
                 <div className="label-row">
                   <label htmlFor="rag-question-input" className="field-label">
@@ -251,7 +413,7 @@ export default function WorkspacePage() {
                 {questionError && <span className="field-error">{questionError}</span>}
               </div>
 
-              {documents.length > 0 && !question && (
+              {documents.length > 0 && !question && !asking && (
                 <div className="starter-chips" aria-label="Sample questions">
                   {SAMPLE_QUESTIONS.map((sample) => (
                     <button
@@ -271,6 +433,16 @@ export default function WorkspacePage() {
               )}
 
               <div className="composer-actions">
+                {asking && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={handleStopGeneration}
+                  >
+                    <Square size={15} aria-hidden="true" />
+                    <span>Stop</span>
+                  </button>
+                )}
                 <button
                   type="submit"
                   className="btn btn-primary"
@@ -279,7 +451,7 @@ export default function WorkspacePage() {
                   {asking ? (
                     <>
                       <Loader2 size={17} className="spin" aria-hidden="true" />
-                      <span>Retrieving &amp; Generating…</span>
+                      <span>Streaming Answer…</span>
                     </>
                   ) : (
                     <>
@@ -292,7 +464,31 @@ export default function WorkspacePage() {
             </form>
           </div>
 
-          <ResultDisplay result={latestResult} />
+          {asking && (
+            <ResultDisplay
+              streaming
+              loadingStage={loadingStage}
+              pendingQuestion={pendingQuestion}
+              result={streamingResult}
+            />
+          )}
+
+          {!asking && askError && (
+            <ResultDisplay
+              error={askError}
+              onRetry={() => executeQuestion(question || pendingQuestion)}
+            />
+          )}
+
+          {!asking && !askError && threadTurns.length === 0 && <ResultDisplay result={null} />}
+
+          {threadTurns.length > 0 && (
+            <div className="turns-stack" aria-label="Session answers">
+              {threadTurns.map((turn) => (
+                <ResultDisplay key={turn.id} result={turn} hideEmptyState />
+              ))}
+            </div>
+          )}
         </section>
       </div>
     </div>

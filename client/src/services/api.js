@@ -196,39 +196,179 @@ export const documentsApi = {
     }),
 };
 
-export const chatApi = {
-  ask: ({
-    question,
-    documentIds,
-    text,
-    title,
-    sessionId,
-    topK = 4,
-    minSimilarity = 0.2,
-  }) => {
-    const payload = {
-      question: question.trim(),
-      topK,
-      minSimilarity,
-    };
+function buildChatAskPayload({
+  question,
+  documentIds,
+  text,
+  title,
+  sessionId,
+  topK = 4,
+  minSimilarity = 0.2,
+}) {
+  const payload = {
+    question: question.trim(),
+    topK,
+    minSimilarity,
+  };
 
-    if (sessionId) {
-      payload.sessionId = sessionId;
+  if (sessionId) {
+    payload.sessionId = sessionId;
+  }
+
+  if (Array.isArray(documentIds) && documentIds.length > 0) {
+    payload.documentIds = documentIds;
+  } else if (typeof text === 'string' && text.trim()) {
+    payload.text = text;
+    if (title && title.trim()) {
+      payload.title = title.trim();
+    }
+  }
+
+  return payload;
+}
+
+function parseSseEventBlock(block) {
+  const lines = block.split(/\r?\n/);
+  let eventName = 'message';
+  const dataLines = [];
+
+  for (const line of lines) {
+    if (!line || line.startsWith(':')) continue;
+    if (line.startsWith('event:')) {
+      eventName = line.slice(6).trim() || 'message';
+    } else if (line.startsWith('data:')) {
+      dataLines.push(line.slice(5).trimStart());
+    }
+  }
+
+  if (dataLines.length === 0) return null;
+  const rawData = dataLines.join('\n');
+  let parsedData = rawData;
+  try {
+    parsedData = JSON.parse(rawData);
+  } catch {
+    // Keep raw string if not JSON
+  }
+
+  return { event: eventName, data: parsedData };
+}
+
+export const chatApi = {
+  ask: (params) =>
+    apiRequest('/api/chat/ask', {
+      method: 'POST',
+      body: buildChatAskPayload(params),
+    }),
+
+  askStream: async (params, { signal, onStatus, onRetrieval, onDelta, onDone } = {}) => {
+    const baseUrl = getApiBaseUrl();
+    const url = `${baseUrl}/api/chat/ask/stream`;
+    const token = getStoredToken();
+    const headers = {
+      Accept: 'text/event-stream',
+      'Content-Type': 'application/json',
+    };
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
     }
 
-    if (Array.isArray(documentIds) && documentIds.length > 0) {
-      payload.documentIds = documentIds;
-    } else if (typeof text === 'string' && text.trim()) {
-      payload.text = text;
-      if (title && title.trim()) {
-        payload.title = title.trim();
+    let response;
+    try {
+      response = await fetch(url, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(buildChatAskPayload(params)),
+        signal,
+      });
+    } catch (err) {
+      if (err?.name === 'AbortError') {
+        throw err;
+      }
+      const message = isRemoteBrowserWithLocalApi(baseUrl)
+        ? 'DocPulse is pointing to localhost instead of the live backend. Set VITE_API_URL and redeploy.'
+        : 'Unable to reach the DocPulse server. Please verify the backend is running on port 5002.';
+      throw new ApiError(message, 0);
+    }
+
+    if (!response.ok) {
+      let data = null;
+      const contentType = response.headers.get('content-type') || '';
+      if (contentType.includes('application/json')) {
+        try {
+          data = await response.json();
+        } catch {
+          data = null;
+        }
+      }
+      const message =
+        (data && data.message) || `Request failed with status ${response.status}.`;
+      throw new ApiError(message, response.status, data);
+    }
+
+    const contentType = response.headers.get('content-type') || '';
+    if (contentType.includes('text/html')) {
+      throw new ApiError(
+        'Received HTML instead of an SSE stream from the API. Check VITE_API_URL or Vite proxy settings.',
+        response.status || 502
+      );
+    }
+
+    if (!response.body || typeof response.body.getReader !== 'function') {
+      return chatApi.ask(params);
+    }
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder('utf-8');
+    let buffer = '';
+    let finalPayload = null;
+
+    const handleParsedEvent = (parsed) => {
+      if (!parsed) return;
+      if (parsed.event === 'status' && typeof onStatus === 'function') {
+        onStatus(parsed.data);
+      } else if (parsed.event === 'retrieval' && typeof onRetrieval === 'function') {
+        onRetrieval(parsed.data);
+      } else if (parsed.event === 'delta' && typeof onDelta === 'function') {
+        onDelta(parsed.data);
+      } else if (parsed.event === 'done') {
+        finalPayload = parsed.data;
+        if (typeof onDone === 'function') {
+          onDone(parsed.data);
+        }
+      } else if (parsed.event === 'error') {
+        const errData = parsed.data || {};
+        throw new ApiError(
+          errData.message || 'Streaming request failed.',
+          errData.statusCode || 500,
+          errData
+        );
+      }
+    };
+
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+
+      const parts = buffer.split(/\r?\n\r?\n/);
+      buffer = parts.pop() || '';
+      for (const part of parts) {
+        handleParsedEvent(parseSseEventBlock(part));
       }
     }
 
-    return apiRequest('/api/chat/ask', {
-      method: 'POST',
-      body: payload,
-    });
+    const tail = buffer + decoder.decode();
+    if (tail.trim()) {
+      for (const part of tail.split(/\r?\n\r?\n/)) {
+        handleParsedEvent(parseSseEventBlock(part));
+      }
+    }
+
+    if (!finalPayload) {
+      throw new ApiError('Response stream ended before the answer completed.', 502);
+    }
+
+    return finalPayload;
   },
 
   listHistory: ({ search, page, limit } = {}) => {
