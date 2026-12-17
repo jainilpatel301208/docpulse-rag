@@ -1,3 +1,5 @@
+import { evaluateQuestionGuardrail } from './inputGuardrail.js';
+
 const DEFAULT_TEST_PROMPT = 'Confirm DocPulse LLM backend connectivity in one short sentence.';
 
 /**
@@ -186,13 +188,14 @@ export function validateRagPipelineInput(body = {}) {
     return { error: part1.error };
   }
 
-  if (typeof body.question !== 'string' || !body.question.trim()) {
-    return { error: 'question must be a non-empty text string.' };
+  const questionGuard = evaluateQuestionGuardrail(body.question);
+  if (!questionGuard.allowed) {
+    return {
+      error: questionGuard.error,
+      code: questionGuard.code,
+    };
   }
-  const cleanQuestion = body.question.trim();
-  if (cleanQuestion.length < 3 || cleanQuestion.length > 500) {
-    return { error: 'question must be between 3 and 500 characters.' };
-  }
+  const cleanQuestion = questionGuard.question;
 
   let topK = 4;
   const parsedTopK = parseOptionalNumber(body.topK);
@@ -474,7 +477,7 @@ export function validateHistoryListQuery(query = {}) {
 export function validateChatAskInput(body = {}, { hasFile = false } = {}) {
   const rag = validateRagPipelineInput(body);
   if (rag.error) {
-    return { error: rag.error };
+    return { error: rag.error, ...(rag.code ? { code: rag.code } : {}) };
   }
 
   if (body.documentIds !== undefined) {

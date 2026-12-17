@@ -9,6 +9,7 @@ import {
 } from './retrievalService.js';
 import { scoreRagAnswer } from './scoringService.js';
 import { RAG_QA_PROMPT_VERSION } from '../prompts/ragQaPrompt.js';
+import { evaluateQuestionGuardrail } from '../utils/inputGuardrail.js';
 
 export const DEFAULT_UNANSWERABLE_MESSAGE =
   'I could not find relevant information in the provided documents to answer this question.';
@@ -31,21 +32,30 @@ function summarizeRetrievedChunks(retrievedChunks) {
     pageNumber: chunk.pageNumber,
     similarity: chunk.similarity,
     lexicalOverlap: chunk.lexicalOverlap,
+    hybridScore: chunk.hybridScore ?? chunk.similarity,
     retrievalRank: chunk.retrievalRank,
     contentPreview:
       chunk.content.length > 160 ? `${chunk.content.slice(0, 157)}...` : chunk.content,
   }));
 }
 
-function enrichCitations(citations, retrievedChunks) {
+function enrichCitations(citations, retrievedChunks, citationEvaluations = []) {
   const byId = new Map(retrievedChunks.map((chunk) => [chunk.chunkId, chunk]));
+  const evalById = new Map(citationEvaluations.map((item) => [item.chunkId, item]));
   return citations.map((citation) => {
     const source = byId.get(citation.chunkId);
+    const evaluation = evalById.get(citation.chunkId);
     return {
       ...citation,
       sourceChunkId: source?.sourceChunkId ?? citation.chunkId,
       chunkIndex: source?.chunkIndex ?? null,
       similarity: source?.similarity ?? null,
+      ...(evaluation
+        ? {
+            verified: evaluation.verified,
+            excerptScore: evaluation.excerptScore,
+          }
+        : {}),
     };
   });
 }
@@ -193,17 +203,11 @@ export async function runFullRagPipeline(
   } = {},
   runtimeOptions = {}
 ) {
-  if (typeof question !== 'string' || !question.trim()) {
-    throw new RetrievalError('Question must be a non-empty string.', 400, 'INVALID_QUESTION');
+  const questionGuard = evaluateQuestionGuardrail(question);
+  if (!questionGuard.allowed) {
+    throw new RetrievalError(questionGuard.error, 400, questionGuard.code);
   }
-  const cleanQuestion = question.trim();
-  if (cleanQuestion.length < 3 || cleanQuestion.length > 500) {
-    throw new RetrievalError(
-      'Question must be between 3 and 500 characters.',
-      400,
-      'INVALID_QUESTION'
-    );
-  }
+  const cleanQuestion = questionGuard.question;
 
   const startedAt = Date.now();
   const emitProgress =
@@ -300,20 +304,86 @@ export async function runFullRagPipeline(
     );
   }
 
-  const enrichedCitations = enrichCitations(qaResult.citations || [], retrieval.retrievedChunks);
-  const answerPayload = {
+  let answerPayload = {
     answer: qaResult.answer,
-    citations: enrichedCitations,
+    citations: enrichCitations(qaResult.citations || [], retrieval.retrievedChunks),
     confidence: qaResult.confidence,
     unanswerable: qaResult.unanswerable,
   };
 
-  const scoring = scoreRagAnswer({
+  let scoring = scoreRagAnswer({
     question: cleanQuestion,
     answerResult: answerPayload,
     retrievedChunks: retrieval.retrievedChunks,
     minSimilarity,
   });
+
+  let hallucinationBlocked = false;
+  let groundingWarning = false;
+
+  if (!answerPayload.unanswerable) {
+    if (scoring.citationFidelity < 0.3 && scoring.answerGrounding < 0.15) {
+      hallucinationBlocked = true;
+      fallbackTriggered = true;
+      answerPayload = {
+        answer: DEFAULT_UNANSWERABLE_MESSAGE,
+        citations: [],
+        confidence: 'low',
+        unanswerable: true,
+      };
+      const blockedScore = scoreRagAnswer({
+        question: cleanQuestion,
+        answerResult: answerPayload,
+        retrievedChunks: retrieval.retrievedChunks,
+        minSimilarity,
+      });
+      scoring = {
+        ...blockedScore,
+        verdict: 'hallucination_blocked',
+        hallucinationRisk: 'high',
+        hallucinationBlocked: true,
+      };
+    } else {
+      const verifiedIds = new Set(
+        scoring.citationEvaluations.filter((item) => item.verified).map((item) => item.chunkId)
+      );
+      if (verifiedIds.size > 0 && verifiedIds.size < answerPayload.citations.length) {
+        answerPayload = {
+          ...answerPayload,
+          citations: answerPayload.citations.filter((c) => verifiedIds.has(c.chunkId)),
+          confidence: answerPayload.confidence === 'high' ? 'medium' : answerPayload.confidence,
+        };
+        scoring = scoreRagAnswer({
+          question: cleanQuestion,
+          answerResult: answerPayload,
+          retrievedChunks: retrieval.retrievedChunks,
+          minSimilarity,
+        });
+      }
+
+      if (scoring.answerGrounding < 0.25) {
+        groundingWarning = true;
+        if (answerPayload.confidence !== 'low') {
+          answerPayload = {
+            ...answerPayload,
+            confidence: 'low',
+          };
+          scoring = scoreRagAnswer({
+            question: cleanQuestion,
+            answerResult: answerPayload,
+            retrievedChunks: retrieval.retrievedChunks,
+            minSimilarity,
+          });
+        }
+      }
+    }
+  }
+
+  answerPayload.citations = enrichCitations(
+    answerPayload.citations,
+    retrieval.retrievedChunks,
+    scoring.citationEvaluations
+  );
 
   const embeddingUsage = addUsage(ingestionUsage, retrieval.embedding?.usage);
   const llmUsage = qaResult.usage || { promptTokens: 0, completionTokens: 0, totalTokens: 0 };
@@ -327,6 +397,11 @@ export async function runFullRagPipeline(
     unanswerable: answerPayload.unanswerable,
     grounded: !answerPayload.unanswerable && answerPayload.citations.length > 0,
     fallbackTriggered,
+    guardrails: {
+      inputGuardrailPassed: true,
+      hallucinationBlocked,
+      groundingWarning,
+    },
     retrieval: {
       topK: retrieval.topK,
       minSimilarity: retrieval.minSimilarity,

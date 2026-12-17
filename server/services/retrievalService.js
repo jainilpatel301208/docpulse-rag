@@ -4,6 +4,7 @@ import { computeKeywordOverlap } from '../utils/textTokens.js';
 export const DEFAULT_TOP_K = 4;
 export const MAX_TOP_K = 20;
 export const DEFAULT_MIN_SIMILARITY = 0.2;
+export const LEXICAL_RANK_WEIGHT = 0.15;
 
 export class RetrievalError extends Error {
   constructor(message, statusCode = 400, code = 'RETRIEVAL_ERROR') {
@@ -141,11 +142,20 @@ export function retrieveTopKChunks({
 
     const similarity = Number(cosineSimilarity(queryEmbedding, chunk.embedding).toFixed(4));
     const lexicalOverlap = queryText ? computeKeywordOverlap(queryText, chunk.content).overlapRatio : 0;
+    const hybridScore = Number(Math.min(1, similarity + LEXICAL_RANK_WEIGHT * lexicalOverlap).toFixed(4));
+    const rescuedByLexical =
+      Boolean(queryText) &&
+      minSimilarity <= 0.35 &&
+      lexicalOverlap >= 0.5 &&
+      similarity >= Math.max(0.05, minSimilarity - 0.08);
+    const passedThreshold = similarity >= minSimilarity || rescuedByLexical;
 
     scoredCandidates.push({
       chunk,
       similarity,
       lexicalOverlap,
+      hybridScore,
+      passedThreshold,
       orderIndex: Number.isInteger(chunk.chunkIndex) ? chunk.chunkIndex : i,
     });
   }
@@ -159,12 +169,13 @@ export function retrieveTopKChunks({
   }
 
   scoredCandidates.sort((a, b) => {
+    if (b.hybridScore !== a.hybridScore) return b.hybridScore - a.hybridScore;
     if (b.similarity !== a.similarity) return b.similarity - a.similarity;
     if (b.lexicalOverlap !== a.lexicalOverlap) return b.lexicalOverlap - a.lexicalOverlap;
     return a.orderIndex - b.orderIndex;
   });
 
-  const aboveThreshold = scoredCandidates.filter((item) => item.similarity >= minSimilarity);
+  const aboveThreshold = scoredCandidates.filter((item) => item.passedThreshold);
   const topSelected = aboveThreshold.slice(0, topK);
 
   const retrievedChunks = topSelected.map((item, idx) => {
@@ -181,6 +192,7 @@ export function retrieveTopKChunks({
       content: c.content.trim(),
       similarity: item.similarity,
       lexicalOverlap: item.lexicalOverlap,
+      hybridScore: item.hybridScore,
       retrievalRank: idx + 1,
     };
   });
@@ -191,7 +203,8 @@ export function retrieveTopKChunks({
     pageNumber: item.chunk.pageNumber || 1,
     similarity: item.similarity,
     lexicalOverlap: item.lexicalOverlap,
-    passedThreshold: item.similarity >= minSimilarity,
+    hybridScore: item.hybridScore,
+    passedThreshold: item.passedThreshold,
   }));
 
   return {

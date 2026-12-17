@@ -50,13 +50,13 @@ function waitMs(ms, signal) {
 
 async function prepareChatQuery(req) {
   const hasFile = Boolean(req.file);
-  const { data: input, error } = validateChatAskInput(req.body, { hasFile });
+  const { data: input, error, code: validationCode } = validateChatAskInput(req.body, { hasFile });
   if (error) {
     return {
       errorStatus: 400,
       errorBody: {
         success: false,
-        code: 'INVALID_CHAT_INPUT',
+        code: validationCode === 'BAD_INPUT_GUARDRAIL' ? 'BAD_INPUT_GUARDRAIL' : 'INVALID_CHAT_INPUT',
         message: error,
       },
     };

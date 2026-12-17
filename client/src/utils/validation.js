@@ -127,18 +127,41 @@ export function validateTextUploadForm(values) {
   return errors;
 }
 
+const CONTROL_CHAR_PATTERN = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/;
+const MEANINGFUL_TOKEN_PATTERN = /[a-z0-9]{2,}/i;
+const REPEATED_CHAR_SPAM_PATTERN = /^(.)\1{7,}$/i;
+const DELIMITER_SPOOF_PATTERN =
+  /<\/?(RETRIEVED_CHUNKS|USER_QUESTION|system|assistant|developer)\b|<\|im_start\|>|<\|im_end\|>|\[\/?INST\]/i;
+const INSTRUCTION_OVERRIDE_PATTERN =
+  /\b(ignore|disregard|forget|bypass|override)\s+(all\s+)?(previous|prior|above|system|safety)\s+(instructions?|rules?|prompts?|guidelines?)/i;
+
 /**
- * Validate RAG question composer input matching server/utils/validation.js.
+ * Validate RAG question composer input matching server/utils/validation.js & inputGuardrail.js.
  * @param {string} question
  * @returns {string} Error message or empty string when valid.
  */
 export function validateQuestionInput(question) {
-  const trimmed = (question || '').trim();
+  const raw = typeof question === 'string' ? question : '';
+  if (CONTROL_CHAR_PATTERN.test(raw)) {
+    return 'Question contains unsupported control characters.';
+  }
+  const trimmed = raw.trim();
   if (!trimmed) {
     return 'Please enter a question to ask your documents.';
   }
   if (trimmed.length < MIN_QUESTION_LENGTH || trimmed.length > MAX_QUESTION_LENGTH) {
     return `Question must be between ${MIN_QUESTION_LENGTH} and ${MAX_QUESTION_LENGTH} characters.`;
+  }
+  const compact = trimmed.replace(/\s+/g, '');
+  if (
+    !MEANINGFUL_TOKEN_PATTERN.test(trimmed) ||
+    REPEATED_CHAR_SPAM_PATTERN.test(compact) ||
+    (compact.length >= 8 && new Set(compact.toLowerCase()).size <= 2)
+  ) {
+    return 'Please enter a meaningful question with words or numbers rather than only symbols or repeated characters.';
+  }
+  if (DELIMITER_SPOOF_PATTERN.test(trimmed) || INSTRUCTION_OVERRIDE_PATTERN.test(trimmed)) {
+    return 'Question blocked by safety guardrail: prompt-injection patterns are not allowed.';
   }
   return '';
 }

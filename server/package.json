@@ -9,6 +9,7 @@
     "dev": "node --watch server.js",
     "test": "NODE_ENV=test node --test",
     "eval:prompt": "node scripts/runPromptSamples.js",
+    "eval:day26": "node scripts/runDay26Eval.js",
     "pipeline:part1": "node scripts/runPipelinePart1Sample.js",
     "pipeline:part2": "node scripts/runPipelinePart2Sample.js"
   },

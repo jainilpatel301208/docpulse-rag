@@ -78,6 +78,7 @@ export function scoreRagAnswer({
     return {
       overallScore,
       verdict: 'safe_fallback',
+      hallucinationRisk: 'low',
       retrievalScore: 0,
       topSimilarity: 0,
       citationFidelity: citations.length === 0 ? 1 : 0,
@@ -108,6 +109,7 @@ export function scoreRagAnswer({
     return {
       overallScore,
       verdict: 'abstained',
+      hallucinationRisk: 'low',
       retrievalScore: round4(rawRetrieval),
       topSimilarity: round4(topSimilarity),
       citationFidelity,
@@ -203,9 +205,17 @@ export function scoreRagAnswer({
     verdict = 'partially_grounded';
   }
 
+  let hallucinationRisk = 'low';
+  if (!hasCitations || citationFidelity < 0.4 || answerGrounding < 0.25) {
+    hallucinationRisk = 'high';
+  } else if (citationFidelity < 0.7 || answerGrounding < 0.45) {
+    hallucinationRisk = 'medium';
+  }
+
   return {
     overallScore,
     verdict,
+    hallucinationRisk,
     retrievalScore,
     topSimilarity: round4(topSimilarity),
     citationFidelity,

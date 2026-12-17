@@ -219,11 +219,11 @@ export const runPipelinePart1 = async (req, res, next) => {
  */
 export const runPipelinePart2 = async (req, res, next) => {
   try {
-    const { data: input, error } = validateRagPipelineInput(req.body);
+    const { data: input, error, code: validationCode } = validateRagPipelineInput(req.body);
     if (error) {
       return res.status(400).json({
         success: false,
-        code: 'INVALID_PIPELINE_INPUT',
+        code: validationCode === 'BAD_INPUT_GUARDRAIL' ? 'BAD_INPUT_GUARDRAIL' : 'INVALID_PIPELINE_INPUT',
         message: error,
       });
     }
