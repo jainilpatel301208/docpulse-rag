@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
+  Activity,
   AlertCircle,
   ArrowRight,
   ChevronLeft,
@@ -11,10 +12,12 @@ import {
   MessageSquare,
   RotateCw,
   Search,
+  Shield,
   Trash2,
+  Zap,
 } from 'lucide-react';
 import ResultDisplay from '../components/ResultDisplay';
-import { chatApi } from '../services/api';
+import { chatApi, usageApi } from '../services/api';
 import { formatTimestamp, groupSessionMessagesIntoTurns } from '../utils/chatTurns';
 
 const HISTORY_PAGE_LIMIT = 10;
@@ -49,6 +52,41 @@ export default function HistoryPage() {
   const [activeSession, setActiveSession] = useState(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [detailError, setDetailError] = useState('');
+
+  const [usageSummary, setUsageSummary] = useState(null);
+  const [loadingUsage, setLoadingUsage] = useState(true);
+  const [usageError, setUsageError] = useState('');
+  const [clearingCache, setClearingCache] = useState(false);
+  const [showUsageLogs, setShowUsageLogs] = useState(false);
+
+  const fetchUsageSummary = useCallback(async () => {
+    setLoadingUsage(true);
+    setUsageError('');
+    try {
+      const res = await usageApi.getSummary({ limit: 8 });
+      setUsageSummary(res?.data || null);
+    } catch (err) {
+      setUsageError(err.message || 'Unable to load API usage summary.');
+    } finally {
+      setLoadingUsage(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchUsageSummary();
+  }, [fetchUsageSummary]);
+
+  const handleClearCache = async () => {
+    setClearingCache(true);
+    try {
+      await usageApi.clearCache();
+      await fetchUsageSummary();
+    } catch (err) {
+      setUsageError(err.message || 'Unable to clear response cache.');
+    } finally {
+      setClearingCache(false);
+    }
+  };
 
   const fetchSessions = useCallback(async ({ search = '', targetPage = 1 } = {}) => {
     setLoadingList(true);
@@ -168,6 +206,144 @@ export default function HistoryPage() {
 
   return (
     <div className="workspace-container">
+      <section className="panel usage-overview-panel" aria-label="API usage and cost controls">
+        <div className="panel-header">
+          <div>
+            <h2 className="panel-title usage-panel-title">
+              <Activity size={17} aria-hidden="true" />
+              <span>Usage, Caching &amp; Cost Controls</span>
+            </h2>
+            <p className="panel-subtitle">
+              Per-user token logging, repeated-query cache savings, and active rate/input caps.
+            </p>
+          </div>
+          <div className="header-actions">
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => setShowUsageLogs((prev) => !prev)}
+              aria-expanded={showUsageLogs}
+            >
+              <span>{showUsageLogs ? 'Hide Recent Logs' : 'Recent Logs'}</span>
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={handleClearCache}
+              disabled={clearingCache || loadingUsage}
+              title="Clear your cached Q&A responses"
+            >
+              {clearingCache ? (
+                <Loader2 size={14} className="spin" aria-hidden="true" />
+              ) : (
+                <Zap size={14} aria-hidden="true" />
+              )}
+              <span>Clear Cache</span>
+            </button>
+          </div>
+        </div>
+
+        {usageError ? (
+          <div className="alert alert-error" role="alert">
+            <AlertCircle size={16} className="alert-icon" aria-hidden="true" />
+            <span>{usageError}</span>
+          </div>
+        ) : loadingUsage && !usageSummary ? (
+          <div className="stage-progress-bar" role="status">
+            <Loader2 size={15} className="spin" aria-hidden="true" />
+            <span>Loading API usage metrics…</span>
+          </div>
+        ) : usageSummary ? (
+          <>
+            <div className="usage-stats-grid">
+              <div className="usage-stat-card">
+                <span className="usage-stat-label">Requests (24h)</span>
+                <strong className="usage-stat-value mono">
+                  {usageSummary.daily?.requests24h ?? 0}
+                </strong>
+                <span className="usage-stat-sub">
+                  {usageSummary.totals?.totalRequests ?? 0} total logged
+                </span>
+              </div>
+              <div className="usage-stat-card">
+                <span className="usage-stat-label">Tokens Used (24h)</span>
+                <strong className="usage-stat-value mono">
+                  {(usageSummary.daily?.tokensUsed24h ?? 0).toLocaleString()}
+                </strong>
+                <span className="usage-stat-sub">
+                  {usageSummary.daily?.tokenLimit24h > 0
+                    ? `of ${usageSummary.daily.tokenLimit24h.toLocaleString()} daily cap`
+                    : 'No daily cap'}
+                </span>
+              </div>
+              <div className="usage-stat-card">
+                <span className="usage-stat-label">Cache Hit Rate</span>
+                <strong className="usage-stat-value mono">
+                  {Math.round((usageSummary.totals?.cacheHitRate ?? 0) * 100)}%
+                </strong>
+                <span className="usage-stat-sub">
+                  {(usageSummary.totals?.savedTokens ?? 0).toLocaleString()} tokens saved
+                </span>
+              </div>
+              <div className="usage-stat-card">
+                <span className="usage-stat-label">Rate &amp; Token Limits</span>
+                <strong className="usage-stat-value mono">
+                  {usageSummary.rateLimit?.maxRequests ?? 30} req/min
+                </strong>
+                <span className="usage-stat-sub">
+                  <Shield size={11} aria-hidden="true" /> Max{' '}
+                  {usageSummary.limits?.maxCompletionTokens ?? 600} out tokens ·{' '}
+                  {(usageSummary.limits?.maxContextChars ?? 12000).toLocaleString()} ctx chars
+                </span>
+              </div>
+            </div>
+
+            {showUsageLogs && (
+              <div className="usage-logs-wrap">
+                {!usageSummary.recentLogs || usageSummary.recentLogs.length === 0 ? (
+                  <p className="field-hint">
+                    No API usage logged yet. Upload a document or ask a question to record usage.
+                  </p>
+                ) : (
+                  <div className="usage-table-scroll">
+                    <table className="usage-table">
+                      <thead>
+                        <tr>
+                          <th>Endpoint</th>
+                          <th>Mode</th>
+                          <th>Billed Tokens</th>
+                          <th>Saved</th>
+                          <th>Latency</th>
+                          <th>Time</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {usageSummary.recentLogs.map((log) => (
+                          <tr key={log.logId}>
+                            <td className="mono">{log.endpoint}</td>
+                            <td>
+                              <span
+                                className={`badge ${log.cached ? 'badge-info' : 'badge-neutral'}`}
+                              >
+                                {log.cached ? 'Cache Hit' : 'Live API'}
+                              </span>
+                            </td>
+                            <td className="mono">{log.totalTokens}</td>
+                            <td className="mono">{log.savedTokens}</td>
+                            <td className="mono">{log.latencyMs} ms</td>
+                            <td>{formatTimestamp(log.createdAt)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            )}
+          </>
+        ) : null}
+      </section>
+
       <div className="history-grid">
         <aside className="panel" aria-label="Saved Q&A sessions">
           <div className="panel-header">

@@ -11,12 +11,13 @@
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for the complete system design, data models, and request sequence diagrams.
 
-### Key Implemented Capabilities (Days 16–26)
-- **Track A JWT Auth & Isolation:** Signup/login with `bcryptjs` + JWT middleware scoping all uploaded documents, chunk vectors, and chat sessions by `req.user._id`.
+### Key Implemented Capabilities (Days 16–27)
+- **Track A JWT Auth & Isolation:** Signup/login with `bcryptjs` + JWT middleware scoping all uploaded documents, chunk vectors, chat sessions, and usage logs by `req.user._id`.
 - **Document Ingestion & Validation:** Parses `.pdf` (`unpdf`), `.txt`, `.md`, and plain text with empty/binary/encrypted/corrupt file rejection and size bounds.
 - **Chunking, Embeddings & Hybrid Retrieval:** Splits pages into overlapping chunks with authoritative `pageNumber` metadata, embeds via Gemini/OpenAI-compatible providers, and ranks Top-K chunks with cosine similarity + lexical overlap (`hybridScore`).
 - **Grounded Prompting & Post-Generation Guardrails:** Strict XML-delimited context (`<RETRIEVED_CHUNKS>`, `<USER_QUESTION>`), JSON schema + chunk ID validation, input safety guardrails (`BAD_INPUT_GUARDRAIL`), zero-LLM fallback on low similarity, and post-generation hallucination blocking.
-- **React Workspace & Streaming UX:** Upload/library panel, citation-backed Q&A studio, Server-Sent Events (SSE) answer streaming, and dedicated Q&A history browser.
+- **Cost Controls, Caching & Usage Logging (Day 27):** User-scoped TTL/LRU response caching (`X-Cache: HIT/MISS`) with automatic invalidation on document changes, input/context/output token caps, rolling 24h token quotas, per-user rate limiting (`429 RATE_LIMIT_EXCEEDED`), and `UsageLog` telemetry via `GET /api/usage`.
+- **React Workspace & Streaming UX:** Upload/library panel, citation-backed Q&A studio, Server-Sent Events (SSE) answer streaming, and dedicated Q&A history + usage/cost controls browser.
 
 ---
 
@@ -62,6 +63,16 @@ Running the 15-case evaluation harness (`server/evals/day26-eval-cases.json`) ex
 | 15 | `eval-15-bad-input-prompt-exfiltration` | Bad-Input Guardrail | Blocks prompt-override & key-exfiltration query | `BAD_INPUT_GUARDRAIL` (400) | — | — | PASS |
 
 **Summary:** `15 / 15` cases passed (`0` failures).
+
+---
+
+## Day 27 — Caching, Limits & Usage Logging
+
+See [docs/DAY27_COST_CONTROLS.md](docs/DAY27_COST_CONTROLS.md) for details on:
+- **Response Caching:** User-scoped SHA-256 TTL/LRU cache (`cacheService.js`) across `/api/chat/ask` and `/api/chat/ask/stream`, automatically invalidated on document upload/delete or via `DELETE /api/usage/cache`.
+- **Input, Context & Token Caps:** `100,000`-char inline input cap (`413 INPUT_TOO_LARGE`), `12,000`-char context budget (`capRetrievedContext`), `600`-token output cap (`MAX_COMPLETION_TOKENS`), and rolling 24h token quota (`DAILY_TOKEN_LIMIT`).
+- **Rate Limiting:** Per-user AI rate limiter (`30` req/min default) and auth limiter returning `X-RateLimit-*`, `Retry-After`, and `429 RATE_LIMIT_EXCEEDED`.
+- **Usage Logging:** Per-user `UsageLog` persistence and `GET /api/usage` analytics surfaced in the React History & Usage dashboard.
 
 ---
 

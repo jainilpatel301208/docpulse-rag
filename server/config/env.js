@@ -33,6 +33,36 @@ const MAX_LLM_TIMEOUT_MS = 60000;
 const DEFAULT_API_TIMEOUT_MS = 30000;
 const MAX_API_TIMEOUT_MS = 120000;
 
+function clampInt(rawValue, fallback, min, max) {
+  if (rawValue === undefined || rawValue === null || rawValue === '') {
+    return fallback;
+  }
+  const parsed = Number(rawValue);
+  if (!Number.isFinite(parsed)) {
+    return fallback;
+  }
+  return Math.min(Math.max(Math.trunc(parsed), min), max);
+}
+
+/**
+ * Resolves Day 27 cost-control, caching, input/token caps, and rate-limiting bounds.
+ */
+export function getCostControlConfig(env = process.env) {
+  return {
+    maxQuestionChars: 500,
+    maxInlineTextChars: 100000,
+    maxContextChars: clampInt(env.MAX_CONTEXT_CHARS, 12000, 1000, 100000),
+    maxCompletionTokens: clampInt(env.MAX_COMPLETION_TOKENS, 600, 50, 2048),
+    dailyTokenLimit: clampInt(env.DAILY_TOKEN_LIMIT, 250000, 0, 10000000),
+    rateLimitWindowMs: clampInt(env.RATE_LIMIT_WINDOW_MS, 60000, 1000, 3600000),
+    rateLimitMaxRequests: clampInt(env.RATE_LIMIT_MAX_REQUESTS, 30, 1, 1000),
+    authRateLimitWindowMs: clampInt(env.AUTH_RATE_LIMIT_WINDOW_MS, 900000, 1000, 3600000),
+    authRateLimitMaxRequests: clampInt(env.AUTH_RATE_LIMIT_MAX_REQUESTS, 30, 1, 1000),
+    cacheTtlMs: clampInt(env.CACHE_TTL_MS, 300000, 0, 86400000),
+    cacheMaxEntries: clampInt(env.CACHE_MAX_ENTRIES, 200, 1, 5000),
+  };
+}
+
 /**
  * Resolves HTTP request timeout bounds for standard and AI pipeline routes.
  */

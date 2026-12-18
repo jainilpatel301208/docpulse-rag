@@ -387,3 +387,13 @@ export const chatApi = {
   deleteSession: (sessionId) =>
     apiRequest(`/api/chat/history/${encodeURIComponent(sessionId)}`, { method: 'DELETE' }),
 };
+
+export const usageApi = {
+  getSummary: ({ limit } = {}) => {
+    const qs = buildQueryString({ limit });
+    return apiRequest(`/api/usage${qs}`, { method: 'GET' });
+  },
+
+  clearCache: () =>
+    apiRequest('/api/usage/cache', { method: 'DELETE' }),
+};

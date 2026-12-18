@@ -146,11 +146,16 @@ export const parseDocument = async (req, res, next) => {
  */
 export const runPipelinePart1 = async (req, res, next) => {
   try {
-    const { data: options, error } = validatePipelinePart1Options(req.body);
+    const {
+      data: options,
+      error,
+      code: validationCode,
+      statusCode: validationStatus,
+    } = validatePipelinePart1Options(req.body);
     if (error) {
-      return res.status(400).json({
+      return res.status(validationStatus || 400).json({
         success: false,
-        code: 'INVALID_PIPELINE_INPUT',
+        code: validationCode || 'INVALID_PIPELINE_INPUT',
         message: error,
       });
     }
@@ -219,11 +224,22 @@ export const runPipelinePart1 = async (req, res, next) => {
  */
 export const runPipelinePart2 = async (req, res, next) => {
   try {
-    const { data: input, error, code: validationCode } = validateRagPipelineInput(req.body);
+    const {
+      data: input,
+      error,
+      code: validationCode,
+      statusCode: validationStatus,
+    } = validateRagPipelineInput(req.body);
     if (error) {
-      return res.status(400).json({
+      const resolvedCode =
+        validationCode === 'BAD_INPUT_GUARDRAIL' ||
+        validationCode === 'INPUT_TOO_LARGE' ||
+        validationCode === 'TOKEN_LIMIT_EXCEEDED'
+          ? validationCode
+          : 'INVALID_PIPELINE_INPUT';
+      return res.status(validationStatus || 400).json({
         success: false,
-        code: validationCode === 'BAD_INPUT_GUARDRAIL' ? 'BAD_INPUT_GUARDRAIL' : 'INVALID_PIPELINE_INPUT',
+        code: resolvedCode,
         message: error,
       });
     }

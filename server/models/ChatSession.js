@@ -43,6 +43,10 @@ const chatMessageSchema = new mongoose.Schema(
       type: Boolean,
       default: null,
     },
+    cached: {
+      type: Boolean,
+      default: false,
+    },
     confidence: {
       type: String,
       default: null,

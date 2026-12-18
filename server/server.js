@@ -8,6 +8,7 @@ import authRoutes from './routes/authRoutes.js';
 import aiRoutes from './routes/aiRoutes.js';
 import documentRoutes from './routes/documentRoutes.js';
 import chatRoutes from './routes/chatRoutes.js';
+import usageRoutes from './routes/usageRoutes.js';
 import { notFound, errorHandler } from './middlewares/errorHandler.js';
 
 dotenv.config();
@@ -38,6 +39,8 @@ app.get('/', (_req, res) => {
       chatHistory: 'GET /api/chat/history',
       chatHistorySession: 'GET /api/chat/history/:sessionId',
       deleteChatHistorySession: 'DELETE /api/chat/history/:sessionId',
+      usageSummary: 'GET /api/usage',
+      clearUsageCache: 'DELETE /api/usage/cache',
       aiTest: 'POST /api/ai/test',
       promptTest: 'POST /api/ai/prompt-test',
       parseDocument: 'POST /api/ai/documents/parse',
@@ -51,6 +54,7 @@ app.use('/', healthRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/documents', documentRoutes);
 app.use('/api/chat', chatRoutes);
+app.use('/api/usage', usageRoutes);
 app.use('/api/ai', aiRoutes);
 
 app.use(notFound);

@@ -40,6 +40,7 @@ export function groupSessionMessagesIntoTurns(messages = [], sessionId = null) {
         confidence: msg.confidence ?? null,
         unanswerable: Boolean(msg.unanswerable),
         fallbackTriggered: Boolean(msg.fallbackTriggered),
+        cached: Boolean(msg.cached),
         grounded: Boolean(msg.grounded),
         scoring: msg.scoring ?? null,
         retrieval: msg.retrieval ?? null,

@@ -12,6 +12,7 @@ import {
   RotateCw,
   ShieldCheck,
   Sparkles,
+  Zap,
 } from 'lucide-react';
 import { formatTimestamp } from '../utils/chatTurns';
 
@@ -21,6 +22,7 @@ function formatConfidenceLabel(confidence) {
 }
 
 function getStageBadgeText(stage) {
+  if (stage === 'cache_hit') return 'Cache Hit…';
   if (stage === 'retrieving') return 'Searching Chunks…';
   if (stage === 'generating') return 'Generating Answer…';
   if (stage === 'streaming') return 'Streaming Answer…';
@@ -176,6 +178,19 @@ export default function ResultDisplay({
               <span>RAG Score: {Math.round(overallScore * 100)}%</span>
             </span>
           )}
+
+          {result.cached && (
+            <span
+              className="badge badge-info"
+              title="Served from response cache without calling the LLM"
+            >
+              <Zap size={14} aria-hidden="true" />
+              <span>
+                Cached
+                {result.usage?.savedTokens ? ` · ${result.usage.savedTokens} tokens saved` : ''}
+              </span>
+            </span>
+          )}
         </div>
 
         <div className="result-meta-right">
@@ -282,8 +297,13 @@ export default function ResultDisplay({
             <span>{result.usage.totalLatencyMs ?? 0} ms</span>
           </span>
           <span className="result-metric mono">
-            {result.usage.totalTokens ?? 0} tokens
+            {result.cached
+              ? `0 billed tokens (${result.usage.savedTokens ?? 0} saved)`
+              : `${result.usage.totalTokens ?? 0} tokens`}
           </span>
+          {result.guardrails?.contextTruncated && (
+            <span className="result-metric">Context capped</span>
+          )}
           {result.models?.llmModel && (
             <span className="result-metric mono">{result.models.llmModel}</span>
           )}

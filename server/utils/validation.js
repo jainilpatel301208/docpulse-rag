@@ -1,4 +1,5 @@
 import { evaluateQuestionGuardrail } from './inputGuardrail.js';
+import { getCostControlConfig } from '../config/env.js';
 
 const DEFAULT_TEST_PROMPT = 'Confirm DocPulse LLM backend connectivity in one short sentence.';
 
@@ -143,6 +144,20 @@ export function validatePipelinePart1Options(body = {}) {
   const includeVectors =
     body.includeVectors === true || body.includeVectors === 'true';
 
+  const { maxInlineTextChars } = getCostControlConfig();
+  if (body.text !== undefined) {
+    if (typeof body.text !== 'string') {
+      return { error: 'text must be a string.' };
+    }
+    if (body.text.length > maxInlineTextChars) {
+      return {
+        error: `text cannot exceed ${maxInlineTextChars.toLocaleString()} characters.`,
+        code: 'INPUT_TOO_LARGE',
+        statusCode: 413,
+      };
+    }
+  }
+
   if (body.pages !== undefined) {
     if (!Array.isArray(body.pages) || body.pages.length === 0) {
       return { error: 'pages must be a non-empty array of page objects.' };
@@ -150,6 +165,7 @@ export function validatePipelinePart1Options(body = {}) {
     if (body.pages.length > 50) {
       return { error: 'pages cannot exceed 50 items per request.' };
     }
+    let totalPageChars = 0;
     for (let i = 0; i < body.pages.length; i += 1) {
       const page = body.pages[i];
       if (!page || typeof page !== 'object' || Array.isArray(page)) {
@@ -157,6 +173,14 @@ export function validatePipelinePart1Options(body = {}) {
       }
       if (typeof page.text !== 'string' || !page.text.trim()) {
         return { error: `Page at index ${i} must include non-empty text.` };
+      }
+      totalPageChars += page.text.length;
+      if (totalPageChars > maxInlineTextChars) {
+        return {
+          error: `Combined pages text cannot exceed ${maxInlineTextChars.toLocaleString()} characters.`,
+          code: 'INPUT_TOO_LARGE',
+          statusCode: 413,
+        };
       }
       if (page.pageNumber !== undefined && (!Number.isInteger(page.pageNumber) || page.pageNumber < 1)) {
         return { error: `Page at index ${i} pageNumber must be a positive integer.` };
@@ -185,8 +209,14 @@ function parseOptionalNumber(rawValue) {
 export function validateRagPipelineInput(body = {}) {
   const part1 = validatePipelinePart1Options(body);
   if (part1.error) {
-    return { error: part1.error };
+    return {
+      error: part1.error,
+      ...(part1.code ? { code: part1.code } : {}),
+      ...(part1.statusCode ? { statusCode: part1.statusCode } : {}),
+    };
   }
+
+  const { maxInlineTextChars, maxCompletionTokens } = getCostControlConfig();
 
   const questionGuard = evaluateQuestionGuardrail(body.question);
   if (!questionGuard.allowed) {
@@ -215,11 +245,14 @@ export function validateRagPipelineInput(body = {}) {
     minSimilarity = parsedMinSim;
   }
 
-  let maxTokens = 400;
+  let maxTokens = Math.min(400, maxCompletionTokens);
   const parsedMaxTokens = parseOptionalNumber(body.maxTokens);
   if (parsedMaxTokens !== undefined) {
-    if (!Number.isInteger(parsedMaxTokens) || parsedMaxTokens < 50 || parsedMaxTokens > 1000) {
-      return { error: 'maxTokens must be an integer between 50 and 1000.' };
+    if (!Number.isInteger(parsedMaxTokens) || parsedMaxTokens < 50 || parsedMaxTokens > maxCompletionTokens) {
+      return {
+        error: `maxTokens must be an integer between 50 and ${maxCompletionTokens}.`,
+        code: 'TOKEN_LIMIT_EXCEEDED',
+      };
     }
     maxTokens = parsedMaxTokens;
   }
@@ -247,6 +280,7 @@ export function validateRagPipelineInput(body = {}) {
     if (!Array.isArray(body.documents) || body.documents.length === 0 || body.documents.length > 10) {
       return { error: 'documents must be a non-empty array of at most 10 document objects.' };
     }
+    let totalDocsChars = 0;
     for (let i = 0; i < body.documents.length; i += 1) {
       const doc = body.documents[i];
       if (!doc || typeof doc !== 'object' || Array.isArray(doc)) {
@@ -256,6 +290,23 @@ export function validateRagPipelineInput(body = {}) {
       const hasDocPages = Array.isArray(doc.pages) && doc.pages.length > 0;
       if (!hasDocText && !hasDocPages) {
         return { error: `Document at index ${i} must include non-empty "text" or "pages".` };
+      }
+      if (hasDocText) {
+        totalDocsChars += doc.text.length;
+      }
+      if (hasDocPages) {
+        for (const p of doc.pages) {
+          if (typeof p?.text === 'string') {
+            totalDocsChars += p.text.length;
+          }
+        }
+      }
+      if (totalDocsChars > maxInlineTextChars) {
+        return {
+          error: `Combined documents text cannot exceed ${maxInlineTextChars.toLocaleString()} characters.`,
+          code: 'INPUT_TOO_LARGE',
+          statusCode: 413,
+        };
       }
     }
   }
@@ -477,7 +528,11 @@ export function validateHistoryListQuery(query = {}) {
 export function validateChatAskInput(body = {}, { hasFile = false } = {}) {
   const rag = validateRagPipelineInput(body);
   if (rag.error) {
-    return { error: rag.error, ...(rag.code ? { code: rag.code } : {}) };
+    return {
+      error: rag.error,
+      ...(rag.code ? { code: rag.code } : {}),
+      ...(rag.statusCode ? { statusCode: rag.statusCode } : {}),
+    };
   }
 
   if (body.documentIds !== undefined) {

@@ -1,6 +1,14 @@
 import { parseDocumentFile } from '../services/documentParserService.js';
 import { getIndexedChunksForQuery } from '../services/documentStoreService.js';
 import { runFullRagPipeline } from '../services/ragPipelineService.js';
+import { getCostControlConfig } from '../config/env.js';
+import {
+  buildInlineSourceFingerprint,
+  buildRagCacheKey,
+  getCachedRagResponse,
+  setCachedRagResponse,
+} from '../services/cacheService.js';
+import { checkDailyTokenQuota, logApiUsage } from '../services/usageLogService.js';
 import {
   deleteChatSessionById,
   getChatSessionById,
@@ -50,13 +58,24 @@ function waitMs(ms, signal) {
 
 async function prepareChatQuery(req) {
   const hasFile = Boolean(req.file);
-  const { data: input, error, code: validationCode } = validateChatAskInput(req.body, { hasFile });
+  const {
+    data: input,
+    error,
+    code: validationCode,
+    statusCode: validationStatus,
+  } = validateChatAskInput(req.body, { hasFile });
   if (error) {
+    const resolvedCode =
+      validationCode === 'BAD_INPUT_GUARDRAIL' ||
+      validationCode === 'INPUT_TOO_LARGE' ||
+      validationCode === 'TOKEN_LIMIT_EXCEEDED'
+        ? validationCode
+        : 'INVALID_CHAT_INPUT';
     return {
-      errorStatus: 400,
+      errorStatus: validationStatus || 400,
       errorBody: {
         success: false,
-        code: validationCode === 'BAD_INPUT_GUARDRAIL' ? 'BAD_INPUT_GUARDRAIL' : 'INVALID_CHAT_INPUT',
+        code: resolvedCode,
         message: error,
       },
     };
@@ -106,6 +125,30 @@ async function prepareChatQuery(req) {
     resolvedDocumentIds = indexLookup.matchedDocumentIds;
   }
 
+  const inlineFingerprint = input.hasInlineSource
+    ? buildInlineSourceFingerprint({
+        parsedDocument,
+        text: body.text,
+        title: body.title,
+        pages: input.pages,
+        documents: input.documents,
+        chunks: candidateChunks,
+      })
+    : null;
+
+  const cacheKey = buildRagCacheKey({
+    userId,
+    question: input.question,
+    documentIds: resolvedDocumentIds,
+    inlineFingerprint,
+    topK: input.topK,
+    minSimilarity: input.minSimilarity,
+    maxTokens: input.maxTokens,
+    temperature: input.temperature,
+    chunkSize: input.chunkSize,
+    chunkOverlap: input.chunkOverlap,
+  });
+
   return {
     input,
     body,
@@ -113,7 +156,38 @@ async function prepareChatQuery(req) {
     parsedDocument,
     candidateChunks,
     resolvedDocumentIds,
+    cacheKey,
   };
+}
+
+function getEffectiveCostConfig(req) {
+  const base = req.app?.locals?.costConfig || getCostControlConfig();
+  const dailyTokenLimit =
+    req.app?.locals?.dailyTokenLimit !== undefined
+      ? req.app.locals.dailyTokenLimit
+      : base.dailyTokenLimit;
+  return {
+    ...base,
+    dailyTokenLimit,
+  };
+}
+
+async function recordChatUsage({ userId, endpoint, operation, result, cached, latencyMs }) {
+  await logApiUsage({
+    userId,
+    endpoint,
+    operation,
+    model: result?.models?.llmModel || result?.models?.embeddingModel || null,
+    provider: result?.models?.llmProvider || result?.models?.embeddingProvider || null,
+    promptTokens: cached ? 0 : result?.usage?.promptTokens || 0,
+    completionTokens: cached ? 0 : result?.usage?.completionTokens || 0,
+    embeddingTokens: cached ? 0 : result?.usage?.embeddingTokens || 0,
+    totalTokens: cached ? 0 : result?.usage?.totalTokens || 0,
+    savedTokens: cached ? result?.usage?.savedTokens || 0 : 0,
+    cached: Boolean(cached),
+    statusCode: 200,
+    latencyMs,
+  });
 }
 
 /**
@@ -122,37 +196,73 @@ async function prepareChatQuery(req) {
  * @access Private (JWT)
  */
 export const askQuestion = async (req, res, next) => {
+  const reqStartedAt = Date.now();
   try {
     const prepared = await prepareChatQuery(req);
     if (prepared.errorStatus) {
       return res.status(prepared.errorStatus).json(prepared.errorBody);
     }
 
-    const { input, body, userId, parsedDocument, candidateChunks, resolvedDocumentIds } = prepared;
+    const {
+      input,
+      body,
+      userId,
+      parsedDocument,
+      candidateChunks,
+      resolvedDocumentIds,
+      cacheKey,
+    } = prepared;
+    const costConfig = getEffectiveCostConfig(req);
 
-    const result = await runFullRagPipeline(
-      {
-        question: input.question,
-        parsedDocument,
-        text: body.text,
-        title: body.title,
-        pages: input.pages,
-        documents: input.documents,
-        chunks: candidateChunks,
-        documentIds: input.documentIds,
+    let result = getCachedRagResponse(cacheKey, { ttlMs: costConfig.cacheTtlMs });
+    let cacheHit = Boolean(result);
+
+    if (!result) {
+      const quota = await checkDailyTokenQuota(userId, costConfig.dailyTokenLimit);
+      if (!quota.allowed) {
+        return res.status(429).json({
+          success: false,
+          code: 'DAILY_TOKEN_QUOTA_EXCEEDED',
+          message: `Daily token quota exceeded (${quota.tokensUsed24h}/${quota.dailyTokenLimit} tokens used in the last 24h).`,
+          quota,
+        });
+      }
+
+      result = await runFullRagPipeline(
+        {
+          question: input.question,
+          parsedDocument,
+          text: body.text,
+          title: body.title,
+          pages: input.pages,
+          documents: input.documents,
+          chunks: candidateChunks,
+          documentIds: input.documentIds,
+          userId,
+          chunkSize: input.chunkSize,
+          chunkOverlap: input.chunkOverlap,
+          topK: input.topK,
+          minSimilarity: input.minSimilarity,
+          maxTokens: input.maxTokens,
+          temperature: input.temperature,
+        },
+        { signal: req.abortSignal, costConfig }
+      );
+
+      if (res.headersSent || req.isTimedOut?.()) {
+        return;
+      }
+
+      setCachedRagResponse(cacheKey, result, {
         userId,
-        chunkSize: input.chunkSize,
-        chunkOverlap: input.chunkOverlap,
-        topK: input.topK,
-        minSimilarity: input.minSimilarity,
-        maxTokens: input.maxTokens,
-        temperature: input.temperature,
-      },
-      { signal: req.abortSignal }
-    );
-
-    if (res.headersSent || req.isTimedOut?.()) {
-      return;
+        ttlMs: costConfig.cacheTtlMs,
+        maxEntries: costConfig.cacheMaxEntries,
+      });
+    } else {
+      result.usage = {
+        ...result.usage,
+        totalLatencyMs: Math.max(0, Date.now() - reqStartedAt),
+      };
     }
 
     const persisted = await saveChatTurn({
@@ -171,9 +281,22 @@ export const askQuestion = async (req, res, next) => {
       });
     }
 
+    await recordChatUsage({
+      userId,
+      endpoint: 'POST /api/chat/ask',
+      operation: 'chat_ask',
+      result,
+      cached: cacheHit,
+      latencyMs: result.usage?.totalLatencyMs ?? Date.now() - reqStartedAt,
+    });
+
+    res.setHeader('X-Cache', cacheHit ? 'HIT' : 'MISS');
+
     return res.status(200).json({
       success: true,
-      message: 'Answer generated successfully.',
+      message: cacheHit
+        ? 'Answer served from response cache.'
+        : 'Answer generated successfully.',
       data: {
         ...result,
         sessionId: persisted.session.sessionId,
@@ -193,19 +316,43 @@ export const askQuestion = async (req, res, next) => {
  * @access Private (JWT)
  */
 export const askQuestionStream = async (req, res, next) => {
+  const reqStartedAt = Date.now();
   try {
     const prepared = await prepareChatQuery(req);
     if (prepared.errorStatus) {
       return res.status(prepared.errorStatus).json(prepared.errorBody);
     }
 
-    const { input, body, userId, parsedDocument, candidateChunks, resolvedDocumentIds } = prepared;
+    const {
+      input,
+      body,
+      userId,
+      parsedDocument,
+      candidateChunks,
+      resolvedDocumentIds,
+      cacheKey,
+    } = prepared;
+    const costConfig = getEffectiveCostConfig(req);
+
+    const cachedResult = getCachedRagResponse(cacheKey, { ttlMs: costConfig.cacheTtlMs });
+    if (!cachedResult) {
+      const quota = await checkDailyTokenQuota(userId, costConfig.dailyTokenLimit);
+      if (!quota.allowed) {
+        return res.status(429).json({
+          success: false,
+          code: 'DAILY_TOKEN_QUOTA_EXCEEDED',
+          message: `Daily token quota exceeded (${quota.tokensUsed24h}/${quota.dailyTokenLimit} tokens used in the last 24h).`,
+          quota,
+        });
+      }
+    }
 
     res.status(200);
     res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
     res.setHeader('Cache-Control', 'no-cache, no-transform');
     res.setHeader('Connection', 'keep-alive');
     res.setHeader('X-Accel-Buffering', 'no');
+    res.setHeader('X-Cache', cachedResult ? 'HIT' : 'MISS');
     if (typeof res.flushHeaders === 'function') {
       res.flushHeaders();
     }
@@ -228,56 +375,82 @@ export const askQuestionStream = async (req, res, next) => {
     }
 
     try {
-      const result = await runFullRagPipeline(
-        {
-          question: input.question,
-          parsedDocument,
-          text: body.text,
-          title: body.title,
-          pages: input.pages,
-          documents: input.documents,
-          chunks: candidateChunks,
-          documentIds: input.documentIds,
-          userId,
-          chunkSize: input.chunkSize,
-          chunkOverlap: input.chunkOverlap,
-          topK: input.topK,
-          minSimilarity: input.minSimilarity,
-          maxTokens: input.maxTokens,
-          temperature: input.temperature,
-        },
-        {
-          signal: streamAbort.signal,
-          onProgress: (progress) => {
-            if (progress.stage === 'retrieving') {
-              writeSseEvent(res, 'status', {
-                stage: 'retrieving',
-                message: progress.message,
-              });
-            } else if (progress.stage === 'retrieved') {
-              writeSseEvent(res, 'retrieval', {
-                retrieval: progress.retrieval,
-              });
-              writeSseEvent(res, 'status', {
-                stage: 'generating',
-                message: progress.message,
-              });
-            }
-          },
-        }
-      );
+      let result = cachedResult;
+      const cacheHit = Boolean(cachedResult);
 
-      if (streamAbort.signal.aborted || req.isTimedOut?.()) {
-        if (req.isTimedOut?.() && !res.writableEnded) {
-          writeSseEvent(res, 'error', {
-            success: false,
-            code: 'REQUEST_TIMEOUT',
-            message: 'The RAG request timed out while streaming. Please try again.',
-            statusCode: 504,
+      if (cacheHit) {
+        writeSseEvent(res, 'status', {
+          stage: 'cache_hit',
+          message: 'Loaded grounded answer from response cache…',
+        });
+        if (result.retrieval) {
+          writeSseEvent(res, 'retrieval', {
+            retrieval: result.retrieval,
           });
-          res.end();
         }
-        return;
+        result.usage = {
+          ...result.usage,
+          totalLatencyMs: Math.max(0, Date.now() - reqStartedAt),
+        };
+      } else {
+        result = await runFullRagPipeline(
+          {
+            question: input.question,
+            parsedDocument,
+            text: body.text,
+            title: body.title,
+            pages: input.pages,
+            documents: input.documents,
+            chunks: candidateChunks,
+            documentIds: input.documentIds,
+            userId,
+            chunkSize: input.chunkSize,
+            chunkOverlap: input.chunkOverlap,
+            topK: input.topK,
+            minSimilarity: input.minSimilarity,
+            maxTokens: input.maxTokens,
+            temperature: input.temperature,
+          },
+          {
+            signal: streamAbort.signal,
+            costConfig,
+            onProgress: (progress) => {
+              if (progress.stage === 'retrieving') {
+                writeSseEvent(res, 'status', {
+                  stage: 'retrieving',
+                  message: progress.message,
+                });
+              } else if (progress.stage === 'retrieved') {
+                writeSseEvent(res, 'retrieval', {
+                  retrieval: progress.retrieval,
+                });
+                writeSseEvent(res, 'status', {
+                  stage: 'generating',
+                  message: progress.message,
+                });
+              }
+            },
+          }
+        );
+
+        if (streamAbort.signal.aborted || req.isTimedOut?.()) {
+          if (req.isTimedOut?.() && !res.writableEnded) {
+            writeSseEvent(res, 'error', {
+              success: false,
+              code: 'REQUEST_TIMEOUT',
+              message: 'The RAG request timed out while streaming. Please try again.',
+              statusCode: 504,
+            });
+            res.end();
+          }
+          return;
+        }
+
+        setCachedRagResponse(cacheKey, result, {
+          userId,
+          ttlMs: costConfig.cacheTtlMs,
+          maxEntries: costConfig.cacheMaxEntries,
+        });
       }
 
       const persisted = await saveChatTurn({
@@ -299,13 +472,22 @@ export const askQuestionStream = async (req, res, next) => {
         return;
       }
 
+      await recordChatUsage({
+        userId,
+        endpoint: 'POST /api/chat/ask/stream',
+        operation: 'chat_stream',
+        result,
+        cached: cacheHit,
+        latencyMs: result.usage?.totalLatencyMs ?? Date.now() - reqStartedAt,
+      });
+
       writeSseEvent(res, 'status', {
         stage: 'streaming',
-        message: 'Streaming grounded answer...',
+        message: cacheHit ? 'Streaming cached answer...' : 'Streaming grounded answer...',
       });
 
       const chunks = splitAnswerIntoStreamChunks(result.answer, 3);
-      const stepDelayMs = process.env.NODE_ENV === 'test' ? 0 : 18;
+      const stepDelayMs = process.env.NODE_ENV === 'test' || cacheHit ? 0 : 18;
       let answerSoFar = '';
       for (const delta of chunks) {
         if (streamAbort.signal.aborted) break;
@@ -319,7 +501,9 @@ export const askQuestionStream = async (req, res, next) => {
       if (!streamAbort.signal.aborted && !res.writableEnded) {
         writeSseEvent(res, 'done', {
           success: true,
-          message: 'Answer generated successfully.',
+          message: cacheHit
+            ? 'Answer served from response cache.'
+            : 'Answer generated successfully.',
           data: {
             ...result,
             sessionId: persisted.session.sessionId,

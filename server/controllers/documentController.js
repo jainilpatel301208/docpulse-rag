@@ -1,5 +1,8 @@
 import { parseDocumentFile } from '../services/documentParserService.js';
 import { runChunkAndEmbedPipeline } from '../services/ingestionPipelineService.js';
+import { getCostControlConfig } from '../config/env.js';
+import { invalidateUserCache } from '../services/cacheService.js';
+import { checkDailyTokenQuota, logApiUsage } from '../services/usageLogService.js';
 import {
   createDocumentId,
   deleteDocumentRecord,
@@ -21,12 +24,14 @@ import {
  * @access Private (JWT)
  */
 export const uploadDocument = async (req, res, next) => {
+  const startedAt = Date.now();
   try {
-    const { data: options, error } = validatePipelinePart1Options(req.body);
+    const { data: options, error, code: validationCode, statusCode: validationStatus } =
+      validatePipelinePart1Options(req.body);
     if (error) {
-      return res.status(400).json({
+      return res.status(validationStatus || 400).json({
         success: false,
-        code: 'INVALID_UPLOAD_INPUT',
+        code: validationCode || 'INVALID_UPLOAD_INPUT',
         message: error,
       });
     }
@@ -53,12 +58,26 @@ export const uploadDocument = async (req, res, next) => {
       });
     }
 
+    const userId = req.user?._id ? String(req.user._id) : null;
+    const dailyLimit =
+      req.app?.locals?.dailyTokenLimit !== undefined
+        ? req.app.locals.dailyTokenLimit
+        : getCostControlConfig().dailyTokenLimit;
+    const quota = await checkDailyTokenQuota(userId, dailyLimit);
+    if (!quota.allowed) {
+      return res.status(429).json({
+        success: false,
+        code: 'DAILY_TOKEN_QUOTA_EXCEEDED',
+        message: `Daily token quota exceeded (${quota.tokensUsed24h}/${quota.dailyTokenLimit} tokens used in the last 24h).`,
+        quota,
+      });
+    }
+
     const parsedDocument = hasFile
       ? await parseDocumentFile(req.file, { title: body.title })
       : null;
 
     const documentId = createDocumentId();
-    const userId = req.user?._id ? String(req.user._id) : null;
 
     const pipelineResult = await runChunkAndEmbedPipeline(
       {
@@ -85,6 +104,22 @@ export const uploadDocument = async (req, res, next) => {
       mimeType: req.file?.mimetype || 'text/plain',
       sizeBytes: req.file?.size || pipelineResult.document.charCount,
       pipelineResult,
+    });
+
+    invalidateUserCache(userId);
+
+    const embeddingTokens = pipelineResult.embedding?.usage?.totalTokens || 0;
+    await logApiUsage({
+      userId,
+      endpoint: 'POST /api/documents/upload',
+      operation: 'document_upload',
+      model: pipelineResult.embedding?.model || null,
+      provider: pipelineResult.embedding?.provider || null,
+      embeddingTokens,
+      totalTokens: embeddingTokens,
+      cached: false,
+      statusCode: 201,
+      latencyMs: pipelineResult.embedding?.latencyMs || (Date.now() - startedAt),
     });
 
     return res.status(201).json({
@@ -202,6 +237,8 @@ export const deleteDocument = async (req, res, next) => {
         message: `Document "${documentId}" was not found.`,
       });
     }
+
+    invalidateUserCache(userId);
 
     return res.status(200).json({
       success: true,

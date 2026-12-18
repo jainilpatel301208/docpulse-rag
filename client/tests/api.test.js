@@ -6,6 +6,7 @@ import {
   authApi,
   chatApi,
   documentsApi,
+  usageApi,
 } from '../src/services/api.js';
 
 test('authApi.login sends POST /api/auth/login with email identifier and password', async () => {
@@ -297,6 +298,55 @@ test('chatApi.askStream surfaces SSE error events and history API endpoints use 
       { url: '/api/chat/history/sess_42', method: 'GET' },
       { url: '/api/chat/history/sess_42', method: 'DELETE' },
     ]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('usageApi.getSummary and clearCache call /api/usage endpoints and surface 429 rate-limit errors', async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+
+  globalThis.fetch = async (url, options) => {
+    calls.push({ url, method: options.method });
+    if (url === '/api/usage/cache') {
+      return new Response(JSON.stringify({ success: true, data: { removedEntries: 2 } }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }
+    if (url.startsWith('/api/usage')) {
+      return new Response(JSON.stringify({ success: true, data: { totals: { totalRequests: 3 } } }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }
+    return new Response(
+      JSON.stringify({
+        success: false,
+        code: 'RATE_LIMIT_EXCEEDED',
+        message: 'AI query/upload rate limit exceeded. Retry after 12s.',
+        retryAfterSeconds: 12,
+      }),
+      { status: 429, headers: { 'content-type': 'application/json' } }
+    );
+  };
+
+  try {
+    const summaryRes = await usageApi.getSummary({ limit: 8 });
+    assert.equal(summaryRes.data.totals.totalRequests, 3);
+    const clearRes = await usageApi.clearCache();
+    assert.equal(clearRes.data.removedEntries, 2);
+
+    assert.deepEqual(calls, [
+      { url: '/api/usage?limit=8', method: 'GET' },
+      { url: '/api/usage/cache', method: 'DELETE' },
+    ]);
+
+    await assert.rejects(
+      () => chatApi.ask({ question: 'Rate limited question?' }),
+      (err) => err instanceof ApiError && err.status === 429 && err.code === 'RATE_LIMIT_EXCEEDED'
+    );
   } finally {
     globalThis.fetch = originalFetch;
   }

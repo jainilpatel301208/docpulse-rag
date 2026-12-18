@@ -10,9 +10,62 @@ import {
 import { scoreRagAnswer } from './scoringService.js';
 import { RAG_QA_PROMPT_VERSION } from '../prompts/ragQaPrompt.js';
 import { evaluateQuestionGuardrail } from '../utils/inputGuardrail.js';
+import { getCostControlConfig } from '../config/env.js';
 
 export const DEFAULT_UNANSWERABLE_MESSAGE =
   'I could not find relevant information in the provided documents to answer this question.';
+
+/**
+ * Caps total retrieved context characters passed into the LLM prompt so prompt token usage
+ * remains bounded even with large chunks or high topK values.
+ */
+export function capRetrievedContext(retrievedChunks = [], maxContextChars = 12000) {
+  if (!Array.isArray(retrievedChunks) || retrievedChunks.length === 0) {
+    return { chunks: [], contextChars: 0, contextTruncated: false };
+  }
+
+  const budget = Math.max(200, Number(maxContextChars) || 12000);
+  const capped = [];
+  let usedChars = 0;
+  let contextTruncated = false;
+
+  for (const chunk of retrievedChunks) {
+    const content = String(chunk?.content || '');
+    const remaining = budget - usedChars;
+    if (remaining <= 0) {
+      contextTruncated = true;
+      break;
+    }
+
+    if (content.length <= remaining) {
+      capped.push(chunk);
+      usedChars += content.length;
+      continue;
+    }
+
+    contextTruncated = true;
+    if (capped.length === 0 || remaining >= 120) {
+      const slice = content.slice(0, remaining);
+      const lastSpace = slice.lastIndexOf(' ');
+      const trimmed =
+        lastSpace > Math.floor(remaining * 0.6) ? slice.slice(0, lastSpace).trim() : slice.trim();
+      if (trimmed) {
+        capped.push({
+          ...chunk,
+          content: trimmed,
+        });
+        usedChars += trimmed.length;
+      }
+    }
+    break;
+  }
+
+  return {
+    chunks: capped,
+    contextChars: usedChars,
+    contextTruncated,
+  };
+}
 
 function addUsage(target, addition = {}) {
   return {
@@ -210,6 +263,11 @@ export async function runFullRagPipeline(
   const cleanQuestion = questionGuard.question;
 
   const startedAt = Date.now();
+  const costConfig = runtimeOptions.costConfig || getCostControlConfig();
+  const effectiveMaxTokens = Math.min(
+    Math.max(1, Number(maxTokens) || 400),
+    costConfig.maxCompletionTokens
+  );
   const emitProgress =
     typeof runtimeOptions.onProgress === 'function' ? runtimeOptions.onProgress : () => {};
 
@@ -272,6 +330,11 @@ export async function runFullRagPipeline(
 
   let qaResult;
   let fallbackTriggered = false;
+  let contextStats = {
+    contextChars: 0,
+    contextTruncated: false,
+  };
+  let promptChunks = retrieval.retrievedChunks;
 
   if (retrieval.retrievedChunks.length === 0) {
     fallbackTriggered = true;
@@ -287,6 +350,13 @@ export async function runFullRagPipeline(
       latencyMs: 0,
     };
   } else {
+    const capped = capRetrievedContext(retrieval.retrievedChunks, costConfig.maxContextChars);
+    promptChunks = capped.chunks;
+    contextStats = {
+      contextChars: capped.contextChars,
+      contextTruncated: capped.contextTruncated,
+    };
+
     const qaRunner =
       typeof runtimeOptions.askStructuredQaFn === 'function'
         ? runtimeOptions.askStructuredQaFn
@@ -295,8 +365,8 @@ export async function runFullRagPipeline(
     qaResult = await qaRunner(
       {
         question: cleanQuestion,
-        chunks: retrieval.retrievedChunks,
-        maxTokens,
+        chunks: promptChunks,
+        maxTokens: effectiveMaxTokens,
         temperature,
         model: llmModel,
       },
@@ -306,7 +376,7 @@ export async function runFullRagPipeline(
 
   let answerPayload = {
     answer: qaResult.answer,
-    citations: enrichCitations(qaResult.citations || [], retrieval.retrievedChunks),
+    citations: enrichCitations(qaResult.citations || [], promptChunks),
     confidence: qaResult.confidence,
     unanswerable: qaResult.unanswerable,
   };
@@ -314,7 +384,7 @@ export async function runFullRagPipeline(
   let scoring = scoreRagAnswer({
     question: cleanQuestion,
     answerResult: answerPayload,
-    retrievedChunks: retrieval.retrievedChunks,
+    retrievedChunks: promptChunks,
     minSimilarity,
   });
 
@@ -334,7 +404,7 @@ export async function runFullRagPipeline(
       const blockedScore = scoreRagAnswer({
         question: cleanQuestion,
         answerResult: answerPayload,
-        retrievedChunks: retrieval.retrievedChunks,
+        retrievedChunks: promptChunks,
         minSimilarity,
       });
       scoring = {
@@ -356,7 +426,7 @@ export async function runFullRagPipeline(
         scoring = scoreRagAnswer({
           question: cleanQuestion,
           answerResult: answerPayload,
-          retrievedChunks: retrieval.retrievedChunks,
+          retrievedChunks: promptChunks,
           minSimilarity,
         });
       }
@@ -371,7 +441,7 @@ export async function runFullRagPipeline(
           scoring = scoreRagAnswer({
             question: cleanQuestion,
             answerResult: answerPayload,
-            retrievedChunks: retrieval.retrievedChunks,
+            retrievedChunks: promptChunks,
             minSimilarity,
           });
         }
@@ -381,7 +451,7 @@ export async function runFullRagPipeline(
 
   answerPayload.citations = enrichCitations(
     answerPayload.citations,
-    retrieval.retrievedChunks,
+    promptChunks,
     scoring.citationEvaluations
   );
 
@@ -397,10 +467,12 @@ export async function runFullRagPipeline(
     unanswerable: answerPayload.unanswerable,
     grounded: !answerPayload.unanswerable && answerPayload.citations.length > 0,
     fallbackTriggered,
+    cached: false,
     guardrails: {
       inputGuardrailPassed: true,
       hallucinationBlocked,
       groundingWarning,
+      contextTruncated: contextStats.contextTruncated,
     },
     retrieval: {
       topK: retrieval.topK,
@@ -419,8 +491,14 @@ export async function runFullRagPipeline(
       llmLatencyMs: qaResult.latencyMs || 0,
       totalLatencyMs: Date.now() - startedAt,
       embeddingTokens: embeddingUsage.totalTokens,
+      promptTokens: llmUsage.promptTokens || 0,
+      completionTokens: llmUsage.completionTokens || 0,
       llmTokens: llmUsage.totalTokens,
       totalTokens: totalUsage.totalTokens,
+      savedTokens: 0,
+      contextChars: contextStats.contextChars,
+      maxContextChars: costConfig.maxContextChars,
+      maxCompletionTokens: effectiveMaxTokens,
     },
     models: {
       embeddingModel: retrieval.embedding?.model || null,

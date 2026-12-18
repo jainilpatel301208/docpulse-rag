@@ -16,6 +16,7 @@ test('groupSessionMessagesIntoTurns pairs user and assistant messages with citat
       content: 'DocPulse is a grounded Document Q&A RAG app.',
       citations: [{ documentTitle: 'Overview.pdf', pageNumber: 1, chunkId: 'c1', excerpt: '...' }],
       grounded: true,
+      cached: true,
       confidence: 'high',
       createdAt: '2026-12-16T09:00:02.000Z',
     },
@@ -34,6 +35,7 @@ test('groupSessionMessagesIntoTurns pairs user and assistant messages with citat
   assert.equal(turns[0].question, 'What is DocPulse?');
   assert.equal(turns[0].answer, 'DocPulse is a grounded Document Q&A RAG app.');
   assert.equal(turns[0].grounded, true);
+  assert.equal(turns[0].cached, true);
   assert.equal(turns[0].citations.length, 1);
 
   assert.equal(turns[1].question, 'Unanswered follow-up?');
