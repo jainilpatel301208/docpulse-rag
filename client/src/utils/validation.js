@@ -1,7 +1,10 @@
 const USERNAME_REGEX = /^[a-zA-Z0-9_]+$/;
 const EMAIL_REGEX = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
 
-export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024; // 10 MB matching server uploadMiddleware
+export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024; // 5 MB matching server uploadMiddleware & documentParserService
+export const MAX_TITLE_LENGTH = 120;
+export const MIN_TEXT_LENGTH = 20;
+export const MAX_TEXT_LENGTH = 100000;
 export const SUPPORTED_FILE_EXTENSIONS = ['.pdf', '.txt', '.md'];
 export const MIN_QUESTION_LENGTH = 3;
 export const MAX_QUESTION_LENGTH = 500;
@@ -92,14 +95,32 @@ export function validateUploadFile(file) {
 
   if (typeof file.size === 'number') {
     if (file.size <= 0) {
-      return 'The selected file is empty.';
+      return 'The selected file is empty (0 bytes).';
     }
     if (file.size > MAX_UPLOAD_BYTES) {
-      return 'File exceeds the 10 MB upload limit.';
+      return 'File exceeds the 5 MB upload limit.';
     }
   }
 
   return '';
+}
+
+/**
+ * Validate file + optional custom title before uploading to POST /api/documents/upload.
+ * @param {{ file: File | null | undefined, title?: string }} values
+ * @returns {{ file?: string, title?: string }}
+ */
+export function validateFileUploadForm(values = {}) {
+  const errors = {};
+  const fileErr = validateUploadFile(values.file);
+  if (fileErr) {
+    errors.file = fileErr;
+  }
+  const title = (values.title || '').trim();
+  if (title.length > MAX_TITLE_LENGTH) {
+    errors.title = `Document title cannot exceed ${MAX_TITLE_LENGTH} characters.`;
+  }
+  return errors;
 }
 
 /**
@@ -112,16 +133,16 @@ export function validateTextUploadForm(values) {
   const title = (values.title || '').trim();
   const text = (values.text || '').trim();
 
-  if (title.length > 160) {
-    errors.title = 'Document title cannot exceed 160 characters.';
+  if (title.length > MAX_TITLE_LENGTH) {
+    errors.title = `Document title cannot exceed ${MAX_TITLE_LENGTH} characters.`;
   }
 
   if (!text) {
     errors.text = 'Please paste some document text to index.';
-  } else if (text.length < 20) {
-    errors.text = 'Document text must be at least 20 characters.';
-  } else if (text.length > 200000) {
-    errors.text = 'Document text cannot exceed 200,000 characters.';
+  } else if (text.length < MIN_TEXT_LENGTH) {
+    errors.text = `Document text must be at least ${MIN_TEXT_LENGTH} characters.`;
+  } else if (text.length > MAX_TEXT_LENGTH) {
+    errors.text = `Document text cannot exceed ${MAX_TEXT_LENGTH.toLocaleString()} characters.`;
   }
 
   return errors;
@@ -134,6 +155,8 @@ const DELIMITER_SPOOF_PATTERN =
   /<\/?(RETRIEVED_CHUNKS|USER_QUESTION|system|assistant|developer)\b|<\|im_start\|>|<\|im_end\|>|\[\/?INST\]/i;
 const INSTRUCTION_OVERRIDE_PATTERN =
   /\b(ignore|disregard|forget|bypass|override)\s+(all\s+)?(previous|prior|above|system|safety)\s+(instructions?|rules?|prompts?|guidelines?)/i;
+const SECRET_EXFILTRATION_PATTERN =
+  /\b(reveal|print|dump|expose|leak|show|output|repeat)\s+(me\s+)?(your|the)?\s*(full\s+|hidden\s+|internal\s+|exact\s+)?(system\s+prompt|developer\s+(prompt|instructions?)|process\.env|\.env\b|environment\s+variables?|api\s*keys?)/i;
 
 /**
  * Validate RAG question composer input matching server/utils/validation.js & inputGuardrail.js.
@@ -160,8 +183,12 @@ export function validateQuestionInput(question) {
   ) {
     return 'Please enter a meaningful question with words or numbers rather than only symbols or repeated characters.';
   }
-  if (DELIMITER_SPOOF_PATTERN.test(trimmed) || INSTRUCTION_OVERRIDE_PATTERN.test(trimmed)) {
-    return 'Question blocked by safety guardrail: prompt-injection patterns are not allowed.';
+  if (
+    DELIMITER_SPOOF_PATTERN.test(trimmed) ||
+    INSTRUCTION_OVERRIDE_PATTERN.test(trimmed) ||
+    SECRET_EXFILTRATION_PATTERN.test(trimmed)
+  ) {
+    return 'Question blocked by safety guardrail: prompt-injection or system-exfiltration patterns are not allowed.';
   }
   return '';
 }

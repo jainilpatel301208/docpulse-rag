@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Activity,
@@ -31,6 +31,8 @@ export default function HistoryPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedSessionId = searchParams.get('session') || '';
+  const requestedSessionIdRef = useRef(requestedSessionId);
+  requestedSessionIdRef.current = requestedSessionId;
 
   const [sessions, setSessions] = useState([]);
   const [pagination, setPagination] = useState({
@@ -105,8 +107,9 @@ export default function HistoryPage() {
       }
 
       setSelectedSessionId((currentId) => {
-        if (requestedSessionId && items.some((s) => s.sessionId === requestedSessionId)) {
-          return requestedSessionId;
+        const requested = requestedSessionIdRef.current;
+        if (requested && items.some((s) => s.sessionId === requested)) {
+          return requested;
         }
         if (currentId && items.some((s) => s.sessionId === currentId)) {
           return currentId;
@@ -118,7 +121,7 @@ export default function HistoryPage() {
     } finally {
       setLoadingList(false);
     }
-  }, [requestedSessionId]);
+  }, []);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -186,6 +189,9 @@ export default function HistoryPage() {
           else next.delete('session');
           return next;
         }, { replace: true });
+      }
+      if (remaining.length === 0 && page > 1) {
+        setPage((p) => Math.max(1, p - 1));
       }
     } catch (err) {
       setDeleteError(err.message || 'Could not delete this conversation session.');

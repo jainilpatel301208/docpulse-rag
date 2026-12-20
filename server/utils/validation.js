@@ -539,12 +539,19 @@ export function validateChatAskInput(body = {}, { hasFile = false } = {}) {
     if (!Array.isArray(body.documentIds) || body.documentIds.length === 0) {
       return { error: 'documentIds must be a non-empty array of document identifiers when provided.' };
     }
+    const uniqueIds = [];
+    const seenIds = new Set();
     for (let i = 0; i < body.documentIds.length; i += 1) {
       const idCheck = validateDocumentIdParam(body.documentIds[i]);
       if (idCheck.error) {
         return { error: `documentIds[${i}]: ${idCheck.error}` };
       }
+      if (!seenIds.has(idCheck.data)) {
+        seenIds.add(idCheck.data);
+        uniqueIds.push(idCheck.data);
+      }
     }
+    rag.data.documentIds = uniqueIds;
   }
 
   let sessionId = null;

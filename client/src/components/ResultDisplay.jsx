@@ -1,12 +1,14 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
   BookOpen,
+  Check,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
   Clock,
+  Copy,
   Loader2,
   Quote,
   RotateCw,
@@ -43,6 +45,26 @@ export default function ResultDisplay({
   hideEmptyState = false,
 }) {
   const [showChunks, setShowChunks] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const copyTimerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
+
+  const handleCopyAnswer = async () => {
+    if (!result?.answer || typeof navigator === 'undefined' || !navigator.clipboard) return;
+    try {
+      await navigator.clipboard.writeText(result.answer);
+      setCopied(true);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // Ignore clipboard permission errors
+    }
+  };
 
   if (error && !streaming && !result) {
     return (
@@ -191,6 +213,26 @@ export default function ResultDisplay({
               </span>
             </span>
           )}
+
+          {result.guardrails?.hallucinationBlocked && (
+            <span
+              className="badge badge-warning"
+              title="Post-generation check blocked an ungrounded claim"
+            >
+              <AlertTriangle size={14} aria-hidden="true" />
+              <span>Hallucination Blocked</span>
+            </span>
+          )}
+
+          {!result.guardrails?.hallucinationBlocked && result.guardrails?.groundingWarning && (
+            <span
+              className="badge badge-warning"
+              title="Low overlap detected between answer and cited excerpts"
+            >
+              <AlertTriangle size={14} aria-hidden="true" />
+              <span>Low Grounding</span>
+            </span>
+          )}
         </div>
 
         <div className="result-meta-right">
@@ -199,6 +241,18 @@ export default function ResultDisplay({
             <span className="mono session-tag" title="Saved conversation session ID">
               {result.sessionId}
             </span>
+          )}
+          {result.answer && (
+            <button
+              type="button"
+              className="btn-copy"
+              onClick={handleCopyAnswer}
+              aria-label="Copy answer text"
+              title="Copy answer"
+            >
+              {copied ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
+              <span>{copied ? 'Copied' : 'Copy'}</span>
+            </button>
           )}
         </div>
       </div>
@@ -241,6 +295,9 @@ export default function ResultDisplay({
                       <span className="pill pill-blue">
                         {Math.round(cit.similarity * 100)}% match
                       </span>
+                    )}
+                    {cit.verified === true && (
+                      <span className="pill pill-verified">Verified excerpt</span>
                     )}
                   </div>
                 </div>

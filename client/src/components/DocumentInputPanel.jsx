@@ -9,9 +9,16 @@ import {
   Search,
   Trash2,
   Type,
+  X,
 } from 'lucide-react';
 import { documentsApi } from '../services/api';
-import { validateTextUploadForm, validateUploadFile } from '../utils/validation';
+import {
+  MAX_TEXT_LENGTH,
+  MAX_TITLE_LENGTH,
+  validateFileUploadForm,
+  validateTextUploadForm,
+  validateUploadFile,
+} from '../utils/validation';
 
 function formatBytes(bytes) {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
@@ -26,6 +33,7 @@ function formatBytes(bytes) {
  */
 export default function DocumentInputPanel({
   documents,
+  totalDocuments,
   loadingDocs,
   docsError,
   onRetryDocs,
@@ -40,6 +48,7 @@ export default function DocumentInputPanel({
   const fileInputRef = useRef(null);
   const [mode, setMode] = useState('file'); // 'file' | 'text'
   const [selectedFile, setSelectedFile] = useState(null);
+  const [dragActive, setDragActive] = useState(false);
   const [fileTitle, setFileTitle] = useState('');
   const [textForm, setTextForm] = useState({ title: '', text: '' });
   const [formErrors, setFormErrors] = useState({});
@@ -48,19 +57,48 @@ export default function DocumentInputPanel({
   const [uploading, setUploading] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
 
-  const handleFileChange = (e) => {
-    const file = e.target.files?.[0] || null;
+  const libraryCount = typeof totalDocuments === 'number' ? totalDocuments : documents.length;
+
+  const applyPickedFile = (file) => {
     setSelectedFile(file);
     setUploadError('');
     setUploadSuccess('');
+    if (!file) {
+      setFormErrors({});
+      return;
+    }
+    const fileError = validateUploadFile(file);
+    setFormErrors(fileError ? { file: fileError } : {});
+  };
+
+  const handleFileChange = (e) => {
+    const file = e.target.files?.[0] || null;
+    applyPickedFile(file);
+  };
+
+  const handleDrop = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setDragActive(false);
+    if (uploading) return;
+    const file = e.dataTransfer?.files?.[0] || null;
+    if (file) {
+      applyPickedFile(file);
+    }
+  };
+
+  const handleClearFile = () => {
+    setSelectedFile(null);
     setFormErrors({});
+    setUploadError('');
+    if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
   const handleFileSubmit = async (e) => {
     e.preventDefault();
-    const fileError = validateUploadFile(selectedFile);
-    if (fileError) {
-      setFormErrors({ file: fileError });
+    const errors = validateFileUploadForm({ file: selectedFile, title: fileTitle });
+    if (Object.keys(errors).length > 0) {
+      setFormErrors(errors);
       return;
     }
 
@@ -122,12 +160,14 @@ export default function DocumentInputPanel({
     }
   };
 
-  const handleDelete = async (documentId) => {
-    setDeletingId(documentId);
+  const handleDelete = async (doc) => {
+    setDeletingId(doc.documentId);
     setUploadError('');
+    setUploadSuccess('');
     try {
-      await documentsApi.remove(documentId);
-      onDocumentDeleted(documentId);
+      await documentsApi.remove(doc.documentId);
+      setUploadSuccess(`Removed "${doc.title}" from your indexed library.`);
+      onDocumentDeleted(doc.documentId);
     } catch (err) {
       setUploadError(err.message || 'Could not delete document.');
     } finally {
@@ -192,21 +232,42 @@ export default function DocumentInputPanel({
       {mode === 'file' ? (
         <form className="form-stack-compact" onSubmit={handleFileSubmit} noValidate>
           <div className="field">
-            <label htmlFor="doc-file-input" className="field-label">
-              Choose File (.pdf, .txt, .md)
-            </label>
+            <div className="label-row">
+              <label htmlFor="doc-file-input" className="field-label">
+                Choose File (.pdf, .txt, .md)
+              </label>
+              {selectedFile && !uploading && (
+                <button type="button" className="btn-link" onClick={handleClearFile}>
+                  Clear file
+                </button>
+              )}
+            </div>
             <label
               htmlFor="doc-file-input"
-              className={`dropzone${formErrors.file ? ' dropzone-error' : ''}`}
+              className={`dropzone${dragActive ? ' dropzone--active' : ''}${
+                formErrors.file ? ' dropzone-error' : ''
+              }`}
+              onDragOver={(e) => {
+                e.preventDefault();
+                if (!uploading) setDragActive(true);
+              }}
+              onDragLeave={() => setDragActive(false)}
+              onDrop={handleDrop}
             >
               <FileUp size={22} className="dropzone-icon" aria-hidden="true" />
               <span className="dropzone-title">
-                {selectedFile ? selectedFile.name : 'Select a PDF, TXT, or Markdown file'}
+                {selectedFile
+                  ? selectedFile.name
+                  : dragActive
+                    ? 'Drop your file here to stage'
+                    : 'Click or drop a PDF, TXT, or Markdown file'}
               </span>
               <span className="dropzone-meta">
                 {selectedFile
-                  ? `${formatBytes(selectedFile.size)} · Ready to index`
-                  : 'Max 10 MB · Clean page-indexed extraction'}
+                  ? `${formatBytes(selectedFile.size)} · ${
+                      formErrors.file ? 'Cannot index — check error below' : 'Ready to index'
+                    }`
+                  : 'Max 5 MB · Clean page-indexed extraction'}
               </span>
               <input
                 ref={fileInputRef}
@@ -228,13 +289,17 @@ export default function DocumentInputPanel({
             <input
               id="doc-file-title"
               type="text"
-              className="input"
+              className={`input${formErrors.title ? ' input-error' : ''}`}
               placeholder="e.g. Distributed Systems Lecture Notes"
               value={fileTitle}
-              onChange={(e) => setFileTitle(e.target.value)}
+              onChange={(e) => {
+                setFileTitle(e.target.value);
+                if (formErrors.title) setFormErrors((prev) => ({ ...prev, title: '' }));
+              }}
               disabled={uploading}
-              maxLength={160}
+              maxLength={MAX_TITLE_LENGTH}
             />
+            {formErrors.title && <span className="field-error">{formErrors.title}</span>}
           </div>
 
           <button type="submit" className="btn btn-primary btn-full" disabled={uploading}>
@@ -268,20 +333,25 @@ export default function DocumentInputPanel({
                 if (formErrors.title) setFormErrors((prev) => ({ ...prev, title: '' }));
               }}
               disabled={uploading}
-              maxLength={160}
+              maxLength={MAX_TITLE_LENGTH}
             />
             {formErrors.title && <span className="field-error">{formErrors.title}</span>}
           </div>
 
           <div className="field">
-            <label htmlFor="doc-text-body" className="field-label">
-              Document Content
-            </label>
+            <div className="label-row">
+              <label htmlFor="doc-text-body" className="field-label">
+                Document Content
+              </label>
+              <span className="char-counter mono">
+                {textForm.text.trim().length.toLocaleString()}/{MAX_TEXT_LENGTH.toLocaleString()}
+              </span>
+            </div>
             <textarea
               id="doc-text-body"
               rows={5}
               className={`textarea${formErrors.text ? ' input-error' : ''}`}
-              placeholder="Paste your article, study notes, or policy text here (at least 20 characters)..."
+              placeholder="Paste your article, study notes, or policy text here (20–100,000 characters)..."
               value={textForm.text}
               onChange={(e) => {
                 setTextForm((prev) => ({ ...prev, text: e.target.value }));
@@ -311,7 +381,10 @@ export default function DocumentInputPanel({
       <div className="library-section">
         <div className="library-header">
           <h3 className="library-title">
-            Indexed Library <span className="count-badge">{documents.length}</span>
+            Indexed Library{' '}
+            <span className="count-badge">
+              {searchQuery ? `${documents.length}/${libraryCount}` : libraryCount}
+            </span>
           </h3>
           {selectedDocumentIds.length > 0 && (
             <button type="button" className="btn-link" onClick={onClearSelection}>
@@ -326,12 +399,23 @@ export default function DocumentInputPanel({
           </span>
           <input
             type="search"
-            className="input input-sm has-left-icon"
+            className={`input input-sm has-left-icon${searchQuery ? ' has-right-action' : ''}`}
             placeholder="Filter your documents…"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
             aria-label="Filter indexed documents"
           />
+          {searchQuery && (
+            <button
+              type="button"
+              className="input-action-btn"
+              onClick={() => onSearchChange('')}
+              aria-label="Clear document filter"
+              title="Clear filter"
+            >
+              <X size={14} aria-hidden="true" />
+            </button>
+          )}
         </div>
 
         {docsError && (
@@ -354,13 +438,24 @@ export default function DocumentInputPanel({
             <span>Loading your documents…</span>
           </div>
         ) : documents.length === 0 ? (
-          <div className="empty-inline">
+          <div className="empty-inline empty-inline--stacked">
             <FileText size={18} aria-hidden="true" />
-            <span>
-              {searchQuery
-                ? 'No documents match your filter.'
-                : 'No documents indexed yet. Upload one above to begin.'}
-            </span>
+            <div>
+              <span>
+                {searchQuery
+                  ? 'No documents match your filter.'
+                  : 'No documents indexed yet. Upload one above to begin.'}
+              </span>
+              {searchQuery && (
+                <button
+                  type="button"
+                  className="btn-link"
+                  onClick={() => onSearchChange('')}
+                >
+                  Clear filter
+                </button>
+              )}
+            </div>
           </div>
         ) : (
           <ul className="doc-list" aria-label="Indexed documents">
@@ -392,7 +487,7 @@ export default function DocumentInputPanel({
                   <button
                     type="button"
                     className="btn-icon-danger"
-                    onClick={() => handleDelete(doc.documentId)}
+                    onClick={() => handleDelete(doc)}
                     disabled={deletingId === doc.documentId}
                     aria-label={`Delete ${doc.title}`}
                     title="Delete document"

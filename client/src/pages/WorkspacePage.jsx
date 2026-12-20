@@ -33,6 +33,7 @@ export default function WorkspacePage() {
   const urlSessionId = searchParams.get('session') || '';
 
   const [documents, setDocuments] = useState([]);
+  const [totalLibraryCount, setTotalLibraryCount] = useState(0);
   const [loadingDocs, setLoadingDocs] = useState(true);
   const [docsError, setDocsError] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
@@ -52,10 +53,12 @@ export default function WorkspacePage() {
   const [askError, setAskError] = useState('');
   const [loadingStage, setLoadingStage] = useState(null);
   const [pendingQuestion, setPendingQuestion] = useState('');
+  const [lastAttemptedQuestion, setLastAttemptedQuestion] = useState('');
   const [streamingResult, setStreamingResult] = useState(null);
   const [threadTurns, setThreadTurns] = useState([]);
 
   const streamAbortRef = useRef(null);
+  const skipNextUrlLoadRef = useRef(null);
 
   const fetchDocuments = useCallback(async (search = '') => {
     setLoadingDocs(true);
@@ -64,6 +67,10 @@ export default function WorkspacePage() {
       const res = await documentsApi.list({ search, limit: 30 });
       const items = res?.data?.documents || [];
       setDocuments(items);
+      if (!search.trim()) {
+        const total = res?.data?.pagination?.totalDocuments;
+        setTotalLibraryCount(typeof total === 'number' ? total : items.length);
+      }
     } catch (err) {
       setDocsError(err.message || 'Unable to load your indexed documents.');
     } finally {
@@ -110,6 +117,10 @@ export default function WorkspacePage() {
 
   useEffect(() => {
     if (urlSessionId) {
+      if (skipNextUrlLoadRef.current === urlSessionId) {
+        skipNextUrlLoadRef.current = null;
+        return;
+      }
       loadExistingSession(urlSessionId);
     }
   }, [urlSessionId, loadExistingSession]);
@@ -123,7 +134,13 @@ export default function WorkspacePage() {
   };
 
   const handleDocumentUploaded = (doc) => {
-    setDocuments((prev) => [doc, ...prev.filter((item) => item.documentId !== doc.documentId)]);
+    setDocuments((prev) => {
+      const alreadyExists = prev.some((item) => item.documentId === doc.documentId);
+      if (!alreadyExists) {
+        setTotalLibraryCount((count) => count + 1);
+      }
+      return [doc, ...prev.filter((item) => item.documentId !== doc.documentId)];
+    });
     setSelectedDocumentIds((prev) =>
       prev.includes(doc.documentId) ? prev : [doc.documentId, ...prev]
     );
@@ -132,18 +149,22 @@ export default function WorkspacePage() {
 
   const handleDocumentDeleted = (documentId) => {
     setDocuments((prev) => prev.filter((doc) => doc.documentId !== documentId));
+    setTotalLibraryCount((count) => Math.max(0, count - 1));
     setSelectedDocumentIds((prev) => prev.filter((id) => id !== documentId));
   };
 
+  const hasIndexedDocuments = totalLibraryCount > 0 || documents.length > 0;
+  const effectiveDocCount = Math.max(totalLibraryCount, documents.length);
+
   const scopeSummary = useMemo(() => {
-    if (documents.length === 0) {
+    if (!hasIndexedDocuments) {
       return 'No indexed documents yet — upload or paste a document first.';
     }
     if (selectedDocumentIds.length === 0) {
-      return `Searching across all ${documents.length} indexed document${documents.length === 1 ? '' : 's'}.`;
+      return `Searching across all ${effectiveDocCount} indexed document${effectiveDocCount === 1 ? '' : 's'}.`;
     }
     return `Searching ${selectedDocumentIds.length} selected document${selectedDocumentIds.length === 1 ? '' : 's'}.`;
-  }, [documents.length, selectedDocumentIds.length]);
+  }, [hasIndexedDocuments, effectiveDocCount, selectedDocumentIds.length]);
 
   const executeQuestion = async (rawQuestion) => {
     const validationErr = validateQuestionInput(rawQuestion);
@@ -152,13 +173,13 @@ export default function WorkspacePage() {
       return;
     }
 
-    if (documents.length === 0) {
+    if (!hasIndexedDocuments) {
       setAskError('Please upload or paste a document on the left before asking a question.');
       return;
     }
 
     if (streamAbortRef.current) {
-      streamAbortRef.current.abort();
+      streamAbortRef.current.abort('superseded');
     }
     const controller = new AbortController();
     streamAbortRef.current = controller;
@@ -168,6 +189,7 @@ export default function WorkspacePage() {
     setAskError('');
     setQuestionError('');
     setPendingQuestion(cleanQuestion);
+    setLastAttemptedQuestion(cleanQuestion);
     setLoadingStage({
       stage: 'retrieving',
       message: 'Embedding question and searching your indexed document chunks…',
@@ -220,6 +242,7 @@ export default function WorkspacePage() {
         setThreadTurns((prev) => [finalizedTurn, ...prev]);
         setQuestion('');
         if (finalData.sessionId) {
+          skipNextUrlLoadRef.current = finalData.sessionId;
           setActiveSessionId(finalData.sessionId);
           setSearchParams(
             (prev) => {
@@ -232,6 +255,9 @@ export default function WorkspacePage() {
         }
       }
     } catch (err) {
+      if (controller.signal.reason === 'new_thread' || controller.signal.reason === 'superseded') {
+        return;
+      }
       if (err?.name === 'AbortError') {
         setAskError('Answer generation was cancelled.');
       } else {
@@ -253,16 +279,24 @@ export default function WorkspacePage() {
     await executeQuestion(question);
   };
 
+  const handleQuestionKeyDown = (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && !asking && hasIndexedDocuments) {
+      e.preventDefault();
+      executeQuestion(question);
+    }
+  };
+
   const handleStopGeneration = () => {
     if (streamAbortRef.current) {
-      streamAbortRef.current.abort();
+      streamAbortRef.current.abort('user_stop');
     }
   };
 
   const handleStartNewThread = () => {
     if (streamAbortRef.current) {
-      streamAbortRef.current.abort();
+      streamAbortRef.current.abort('new_thread');
     }
+    skipNextUrlLoadRef.current = null;
     setActiveSessionId(null);
     setThreadTurns([]);
     setAskError('');
@@ -280,6 +314,7 @@ export default function WorkspacePage() {
       <div className="workspace-grid">
         <DocumentInputPanel
           documents={documents}
+          totalDocuments={totalLibraryCount}
           loadingDocs={loadingDocs}
           docsError={docsError}
           onRetryDocs={() => fetchDocuments(searchQuery)}
@@ -407,13 +442,14 @@ export default function WorkspacePage() {
                     if (questionError) setQuestionError('');
                     if (askError) setAskError('');
                   }}
+                  onKeyDown={handleQuestionKeyDown}
                   disabled={asking}
                   maxLength={MAX_QUESTION_LENGTH}
                 />
                 {questionError && <span className="field-error">{questionError}</span>}
               </div>
 
-              {documents.length > 0 && !question && !asking && (
+              {hasIndexedDocuments && !question && !asking && (
                 <div className="starter-chips" aria-label="Sample questions">
                   {SAMPLE_QUESTIONS.map((sample) => (
                     <button
@@ -433,33 +469,36 @@ export default function WorkspacePage() {
               )}
 
               <div className="composer-actions">
-                {asking && (
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    onClick={handleStopGeneration}
-                  >
-                    <Square size={15} aria-hidden="true" />
-                    <span>Stop</span>
-                  </button>
-                )}
-                <button
-                  type="submit"
-                  className="btn btn-primary"
-                  disabled={asking || documents.length === 0}
-                >
-                  {asking ? (
-                    <>
-                      <Loader2 size={17} className="spin" aria-hidden="true" />
-                      <span>Streaming Answer…</span>
-                    </>
-                  ) : (
-                    <>
-                      <Send size={17} aria-hidden="true" />
-                      <span>Ask DocPulse</span>
-                    </>
+                <span className="composer-shortcut-hint">Ctrl/⌘ + Enter to ask</span>
+                <div className="composer-btn-group">
+                  {asking && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={handleStopGeneration}
+                    >
+                      <Square size={15} aria-hidden="true" />
+                      <span>Stop</span>
+                    </button>
                   )}
-                </button>
+                  <button
+                    type="submit"
+                    className="btn btn-primary"
+                    disabled={asking || !hasIndexedDocuments}
+                  >
+                    {asking ? (
+                      <>
+                        <Loader2 size={17} className="spin" aria-hidden="true" />
+                        <span>Streaming Answer…</span>
+                      </>
+                    ) : (
+                      <>
+                        <Send size={17} aria-hidden="true" />
+                        <span>Ask DocPulse</span>
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
             </form>
           </div>
@@ -476,7 +515,7 @@ export default function WorkspacePage() {
           {!asking && askError && (
             <ResultDisplay
               error={askError}
-              onRetry={() => executeQuestion(question || pendingQuestion)}
+              onRetry={() => executeQuestion(question || lastAttemptedQuestion)}
             />
           )}
 

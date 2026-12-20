@@ -729,7 +729,8 @@ button {
   transition: border-color var(--transition-fast), background-color var(--transition-fast);
 }
 
-.dropzone:hover {
+.dropzone:hover,
+.dropzone--active {
   border-color: var(--color-primary);
   background-color: var(--color-primary-soft);
 }
@@ -801,6 +802,13 @@ button {
   background-color: var(--color-surface-muted);
   color: var(--color-text-muted);
   font-size: 0.85rem;
+}
+
+.empty-inline--stacked > div {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
 }
 
 .doc-list {
@@ -916,9 +924,22 @@ button {
 
 .composer-actions {
   display: flex;
-  justify-content: flex-end;
+  flex-wrap: wrap;
+  justify-content: space-between;
   align-items: center;
   gap: 10px;
+}
+
+.composer-shortcut-hint {
+  font-size: 0.75rem;
+  color: var(--color-text-subtle);
+}
+
+.composer-btn-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
 }
 
 /* Result Display */
@@ -1043,6 +1064,7 @@ button {
   line-height: 1.65;
   color: var(--color-text);
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .citations-section {
@@ -1108,6 +1130,33 @@ button {
   color: var(--color-primary);
 }
 
+.pill-verified {
+  background-color: var(--color-success-soft);
+  border-color: rgba(5, 150, 105, 0.25);
+  color: #065f46;
+}
+
+.btn-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 30px;
+  padding: 4px 9px;
+  border-radius: 6px;
+  border: 1px solid var(--color-border);
+  background-color: var(--color-surface);
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  transition: background-color var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.btn-copy:hover {
+  background-color: var(--color-surface-muted);
+  border-color: var(--color-border-strong);
+  color: var(--color-text);
+}
+
 .citation-excerpt {
   margin: 0;
   padding: 8px 10px;
@@ -1120,6 +1169,7 @@ button {
   display: flex;
   align-items: flex-start;
   gap: 6px;
+  overflow-wrap: anywhere;
 }
 
 .citation-quote-icon {
@@ -1592,5 +1642,27 @@ button {
 
   .panel {
     padding: 16px;
+  }
+
+  .panel-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .header-actions {
+    flex-wrap: wrap;
+  }
+
+  .composer-shortcut-hint {
+    display: none;
+  }
+
+  .composer-btn-group {
+    width: 100%;
+    justify-content: flex-end;
+  }
+
+  .result-meta-right {
+    flex-wrap: wrap;
   }
 }

@@ -34,6 +34,13 @@ export function handleDocumentUpload(req, res, next) {
           message: `File exceeds the maximum allowed size of ${MAX_FILE_SIZE_BYTES / (1024 * 1024)} MB.`,
         });
       }
+      if (err.code === 'LIMIT_FIELD_VALUE') {
+        return res.status(413).json({
+          success: false,
+          code: 'INPUT_TOO_LARGE',
+          message: 'Form text field exceeds the maximum allowed size.',
+        });
+      }
       if (err.code === 'LIMIT_FILE_COUNT' || err.code === 'LIMIT_UNEXPECTED_FILE') {
         return res.status(400).json({
           success: false,

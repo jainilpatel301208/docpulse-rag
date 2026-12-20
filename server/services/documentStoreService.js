@@ -302,15 +302,18 @@ export async function deleteDocumentRecord(documentId, { userId } = {}) {
  */
 export async function getIndexedChunksForQuery({ documentIds = null, userId } = {}) {
   const scopedUserId = normalizeUserId(userId);
+  const uniqueDocumentIds = Array.isArray(documentIds)
+    ? [...new Set(documentIds.map((id) => String(id || '').trim()).filter(Boolean))]
+    : null;
 
   if (isDatabaseConnected()) {
     const userDocs = await Document.find({ userId: scopedUserId }).sort({ createdAt: 1 });
     const docMap = new Map(userDocs.map((doc) => [doc.documentId, doc]));
 
-    if (Array.isArray(documentIds) && documentIds.length > 0) {
+    if (Array.isArray(uniqueDocumentIds) && uniqueDocumentIds.length > 0) {
       const matchedDocumentIds = [];
       const missingDocumentIds = [];
-      for (const id of documentIds) {
+      for (const id of uniqueDocumentIds) {
         if (docMap.has(id)) {
           matchedDocumentIds.push(id);
         } else {
@@ -352,10 +355,10 @@ export async function getIndexedChunksForQuery({ documentIds = null, userId } = 
     matchesUserScope(record, scopedUserId)
   );
 
-  if (Array.isArray(documentIds) && documentIds.length > 0) {
+  if (Array.isArray(uniqueDocumentIds) && uniqueDocumentIds.length > 0) {
     const matchedRecords = [];
     const missingDocumentIds = [];
-    for (const id of documentIds) {
+    for (const id of uniqueDocumentIds) {
       const rec = memoryDocuments.get(id);
       if (!rec || !matchesUserScope(rec, scopedUserId)) {
         missingDocumentIds.push(id);
