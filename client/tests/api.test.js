@@ -6,6 +6,7 @@ import {
   authApi,
   chatApi,
   documentsApi,
+  formatNetworkError,
   usageApi,
 } from '../src/services/api.js';
 
@@ -349,5 +350,31 @@ test('usageApi.getSummary and clearCache call /api/usage endpoints and surface 4
     );
   } finally {
     globalThis.fetch = originalFetch;
+  }
+});
+
+test('formatNetworkError differentiates local dev, deployed Render cold-starts, and localhost misconfiguration', () => {
+  const originalWindow = globalThis.window;
+
+  try {
+    delete globalThis.window;
+    assert.match(formatNetworkError(''), /port 5002/i);
+    assert.match(formatNetworkError('https://docpulse-api.onrender.com'), /waking up/i);
+
+    globalThis.window = { location: { hostname: 'docpulse-rag.vercel.app' } };
+    assert.match(
+      formatNetworkError('http://localhost:5002'),
+      /pointing to localhost.*VITE_API_URL/i
+    );
+    assert.match(
+      formatNetworkError('https://docpulse-api.onrender.com'),
+      /check your connection or wait a moment/i
+    );
+  } finally {
+    if (originalWindow === undefined) {
+      delete globalThis.window;
+    } else {
+      globalThis.window = originalWindow;
+    }
   }
 });

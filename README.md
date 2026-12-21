@@ -82,6 +82,12 @@ See [docs/DAY28_TESTING_AND_POLISH.md](docs/DAY28_TESTING_AND_POLISH.md) for the
 
 ---
 
+## Day 29 — Deployment & Security Hardening
+
+See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for the complete **MongoDB Atlas**, **Render** ([render.yaml](render.yaml), Node 24+ for `unpdf`), and **Vercel** ([client/vercel.json](client/vercel.json), [client/public/_redirects](client/public/_redirects)) deployment guide, production environment validation, security headers, CORS `exposedHeaders` (`X-Cache`, `X-RateLimit-*`), and the automated secret-hygiene audit (`npm run check:secrets`).
+
+---
+
 ## Tech Stack
 
 - **Frontend:** React 19, React Router, Vite, Lucide Icons

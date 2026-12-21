@@ -38,12 +38,28 @@ export function setStoredToken(token) {
   }
 }
 
-function isRemoteBrowserWithLocalApi(baseUrl) {
-  if (typeof window === 'undefined' || !window.location?.hostname) return false;
+function isLocalPageHost() {
+  if (typeof window === 'undefined' || !window.location?.hostname) return true;
   const pageHost = window.location.hostname;
-  const isLocalPage = pageHost === 'localhost' || pageHost === '127.0.0.1';
-  if (isLocalPage) return false;
+  return pageHost === 'localhost' || pageHost === '127.0.0.1';
+}
+
+function isRemoteBrowserWithLocalApi(baseUrl) {
+  if (isLocalPageHost()) return false;
   return /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(baseUrl);
+}
+
+export function formatNetworkError(baseUrl = '') {
+  if (isRemoteBrowserWithLocalApi(baseUrl)) {
+    return 'DocPulse is pointing to localhost instead of the live backend. Set VITE_API_URL and redeploy.';
+  }
+  const hasRemoteTarget =
+    (baseUrl && !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(baseUrl)) ||
+    !isLocalPageHost();
+  if (hasRemoteTarget) {
+    return 'Unable to reach the DocPulse server. Please check your connection or wait a moment if the backend is waking up.';
+  }
+  return 'Unable to reach the DocPulse server. Please verify the backend is running on port 5002.';
 }
 
 function buildQueryString(params = {}) {
@@ -87,10 +103,7 @@ export async function apiRequest(path, options = {}) {
       body: body !== undefined ? (isFormData ? body : JSON.stringify(body)) : undefined,
     });
   } catch {
-    const message = isRemoteBrowserWithLocalApi(baseUrl)
-      ? 'DocPulse is pointing to localhost instead of the live backend. Set VITE_API_URL and redeploy.'
-      : 'Unable to reach the DocPulse server. Please verify the backend is running on port 5002.';
-    throw new ApiError(message, 0);
+    throw new ApiError(formatNetworkError(baseUrl), 0);
   }
 
   let data = null;
@@ -284,10 +297,7 @@ export const chatApi = {
       if (err?.name === 'AbortError') {
         throw err;
       }
-      const message = isRemoteBrowserWithLocalApi(baseUrl)
-        ? 'DocPulse is pointing to localhost instead of the live backend. Set VITE_API_URL and redeploy.'
-        : 'Unable to reach the DocPulse server. Please verify the backend is running on port 5002.';
-      throw new ApiError(message, 0);
+      throw new ApiError(formatNetworkError(baseUrl), 0);
     }
 
     if (!response.ok) {

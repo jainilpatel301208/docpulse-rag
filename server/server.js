@@ -10,13 +10,21 @@ import documentRoutes from './routes/documentRoutes.js';
 import chatRoutes from './routes/chatRoutes.js';
 import usageRoutes from './routes/usageRoutes.js';
 import { notFound, errorHandler } from './middlewares/errorHandler.js';
+import { securityHeaders } from './middlewares/securityMiddleware.js';
 
 dotenv.config();
-validateProductionEnv();
+const envValidation = validateProductionEnv();
+if (process.env.NODE_ENV !== 'test') {
+  for (const warning of envValidation.warnings || []) {
+    console.warn(`⚠️ [DocPulse Env] ${warning}`);
+  }
+}
 
 const app = express();
+app.disable('x-powered-by');
 app.set('trust proxy', 1);
 
+app.use(securityHeaders);
 app.use(cors(createCorsOptions()));
 app.use(express.json({ limit: '256kb' }));
 

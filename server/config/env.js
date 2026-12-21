@@ -186,17 +186,30 @@ export function isOriginAllowed(origin, allowedOrigins = getAllowedOrigins()) {
   });
 }
 
-export function createCorsOptions() {
-  const allowedOrigins = getAllowedOrigins();
+export function createCorsOptions(rawClientUrl) {
+  const hasExplicitOrigins = rawClientUrl !== undefined;
+  const fixedOrigins = hasExplicitOrigins ? getAllowedOrigins(rawClientUrl) : null;
+
   return {
     origin(origin, callback) {
+      const allowedOrigins = hasExplicitOrigins ? fixedOrigins : getAllowedOrigins();
       if (isOriginAllowed(origin, allowedOrigins)) {
         return callback(null, true);
       }
-      return callback(new Error(`CORS blocked origin: ${origin}`));
+      const error = new Error(`CORS blocked origin: ${origin}`);
+      error.statusCode = 403;
+      error.code = 'CORS_ORIGIN_BLOCKED';
+      return callback(error);
     },
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    exposedHeaders: [
+      'X-Cache',
+      'X-RateLimit-Limit',
+      'X-RateLimit-Remaining',
+      'X-RateLimit-Reset',
+      'Retry-After',
+    ],
   };
 }
 
@@ -217,19 +230,29 @@ export function getJwtSecret(env = process.env) {
   return DEV_FALLBACK_JWT_SECRET;
 }
 
+const PLACEHOLDER_JWT_SECRETS = new Set([
+  DEV_FALLBACK_JWT_SECRET,
+  'replace_with_long_random_jwt_secret',
+  'replace_with_a_strong_random_secret_at_least_32_chars',
+  'changeme',
+  'secret',
+]);
+
 /**
- * Validates required environment variables before starting in production.
+ * Validates required environment variables and checks non-fatal deployment warnings in production.
  */
 export function validateProductionEnv(env = process.env) {
   if (env.NODE_ENV !== 'production') {
-    return { valid: true, missing: [] };
+    return { valid: true, missing: [], warnings: [] };
   }
 
   const missing = [];
   if (!env.MONGODB_URI || !env.MONGODB_URI.trim()) {
     missing.push('MONGODB_URI');
   }
-  if (!env.JWT_SECRET || !env.JWT_SECRET.trim()) {
+
+  const jwtSecret = typeof env.JWT_SECRET === 'string' ? env.JWT_SECRET.trim() : '';
+  if (!jwtSecret) {
     missing.push('JWT_SECRET');
   }
 
@@ -239,5 +262,23 @@ export function validateProductionEnv(env = process.env) {
     );
   }
 
-  return { valid: true, missing: [] };
+  if (PLACEHOLDER_JWT_SECRETS.has(jwtSecret.toLowerCase()) || jwtSecret.length < 16) {
+    throw new Error(
+      'Invalid JWT_SECRET in production: provide a strong non-placeholder secret of at least 16 characters.'
+    );
+  }
+
+  const warnings = [];
+  if (!env.CLIENT_URL || !env.CLIENT_URL.trim() || env.CLIENT_URL.trim() === '*') {
+    warnings.push(
+      'CLIENT_URL is unset or wildcard (*); set CLIENT_URL to your deployed frontend origin(s) to restrict CORS.'
+    );
+  }
+  if (!env.LLM_API_KEY || !env.LLM_API_KEY.trim()) {
+    warnings.push(
+      'LLM_API_KEY is not configured; /api/documents/upload and /api/chat/ask will return 503 LLM_NOT_CONFIGURED.'
+    );
+  }
+
+  return { valid: true, missing: [], warnings };
 }

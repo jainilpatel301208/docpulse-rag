@@ -4,10 +4,14 @@
   "description": "Backend API server for DocPulse - Document Q&A (RAG)",
   "main": "server.js",
   "type": "module",
+  "engines": {
+    "node": ">=22.0.0"
+  },
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
     "test": "NODE_ENV=test node --test",
+    "check:secrets": "node scripts/checkSecrets.js",
     "eval:prompt": "node scripts/runPromptSamples.js",
     "eval:day26": "node scripts/runDay26Eval.js",
     "pipeline:part1": "node scripts/runPipelinePart1Sample.js",

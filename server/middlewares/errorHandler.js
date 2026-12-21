@@ -95,11 +95,16 @@ export const errorHandler = (err, req, res, _next) => {
 
   const statusCode =
     err.statusCode || (res.statusCode && res.statusCode !== 200 ? res.statusCode : 500);
+  const isProd = process.env.NODE_ENV === 'production';
+  const safeMessage =
+    isProd && statusCode >= 500
+      ? 'Internal Server Error'
+      : err.message || 'Internal Server Error';
 
   return res.status(statusCode).json({
     success: false,
     code: err.code || (statusCode >= 500 ? 'INTERNAL_SERVER_ERROR' : undefined),
-    message: err.message || 'Internal Server Error',
-    stack: process.env.NODE_ENV === 'production' ? null : err.stack,
+    message: safeMessage,
+    stack: isProd ? null : err.stack,
   });
 };
