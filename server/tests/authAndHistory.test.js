@@ -625,3 +625,20 @@ test('Persists multi-turn Q&A sessions in ChatSession and enforces strict per-us
   assert.equal(badSessId.status, 400);
   assert.equal((await badSessId.json()).code, 'INVALID_SESSION_ID');
 });
+
+test('User Mongoose 9 pre-save hook hashes modified passwords cleanly without next callback errors', async () => {
+  const user = new User({
+    username: 'mongoose_hook_test',
+    email: 'hooktest@example.com',
+    password: 'Password123!',
+  });
+
+  await User.schema.s.hooks.execPre('save', user);
+  assert.notEqual(user.password, 'Password123!');
+  assert.equal(await user.matchPassword('Password123!'), true);
+
+  const hashedBefore = user.password;
+  user.unmarkModified('password');
+  await User.schema.s.hooks.execPre('save', user);
+  assert.equal(user.password, hashedBefore);
+});
