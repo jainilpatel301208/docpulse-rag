@@ -70,7 +70,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the complete system design, data mode
 │   ├── routes/                 # /health, /api/auth, /api/documents, /api/chat, /api/usage, /api/ai
 │   ├── scripts/                # Secret audit, prompt samples & Day 26 eval runner
 │   ├── services/               # Parser, chunker, embeddings, hybrid retrieval, scoring, cache & RAG pipeline
-│   ├── tests/                  # 69 backend unit, integration, guardrail, cost & deployment tests
+│   ├── tests/                  # 70 backend unit, integration, guardrail, cost & deployment tests
 │   └── utils/                  # JWT signing, input guardrails, validators & tokenizers
 ├── docs/
 │   ├── architecture-diagram.svg
@@ -113,7 +113,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the complete system design, data mode
 
 | Check | Command | Result | Coverage |
 | :--- | :--- | :--- | :--- |
-| **Backend Tests** | `cd server && npm test` | **69 / 69 passing** | Auth & isolation, PDF/text parsing, chunking, embeddings, hybrid retrieval, RAG scoring, guardrails, caching, rate limits, quotas, edge cases, CORS & security headers |
+| **Backend Tests** | `cd server && npm test` | **70 / 70 passing** | Auth & isolation, PDF/text parsing, chunking, embeddings, hybrid retrieval, RAG scoring, guardrails, caching, rate limits, quotas, edge cases, CORS & security headers |
 | **Frontend Tests** | `cd client && npm test` | **14 / 14 passing** | REST & SSE stream parsing, usage/cache API client, network error formatting, chat turn grouping, timestamp formatting, auth/upload/question validation |
 | **RAG Evaluation** | `cd server && npm run eval:day26 -- --mock` | **15 / 15 passing** | Factual lookup, multi-doc synthesis, numeric bounds, keyword acronyms, partial evidence, conflicting versions, false premise, out-of-scope, zero-LLM fallback, hallucination blocking, chunk injection & bad-input guardrails |
 | **Secret Audit** | `cd server && npm run check:secrets` | **0 leaks** | Scans all git-tracked files for `.env` artifacts, private keys, API keys & credentialed MongoDB URIs |
@@ -193,7 +193,7 @@ Vite serves the React app at `http://localhost:5173` and proxies `/api` and `/he
 
 ### 4. Run Tests, Evals, Secret Audit & Production Build
 ```bash
-# Backend (69 tests + 15-case RAG eval + secret audit)
+# Backend (70 tests + 15-case RAG eval + secret audit)
 cd server
 npm test
 npm run eval:day26 -- --mock
@@ -226,6 +226,7 @@ See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for the complete **MongoDB Atlas**,
 ## Demo Video & Launch Post
 
 - **2-Minute Demo Script & LinkedIn Post Draft:** [docs/DEMO_AND_LAUNCH.md](docs/DEMO_AND_LAUNCH.md)
-- **Live Deployed App:** _Add your deployed Vercel URL here_
+- **Live Deployed App:** https://docpulse-rag.vercel.app
+- **Live Backend API (`/health`):** https://docpulse-api-eq6q.onrender.com/health
 - **Demo Video Link:** _Add your recorded 2-minute walkthrough link here_
 - **LinkedIn Final Post:** _Add your `#ALTABuilder30` LinkedIn post URL here_

@@ -32,9 +32,9 @@ Target duration: **~1:50 – 2:00**. Pre-prepare one multi-page PDF (or `.md` sp
   > "To control AI cost in production, repeated queries hit a user-scoped TTL/LRU cache that invalidates automatically when documents change, alongside context/token caps, per-user rate limiting, and full `UsageLog` telemetry."
 
 ### [1:45 – 2:00] Evaluation, Tests & Deployment Wrap-Up
-- **Show:** Terminal running `npm test` (`69` server + `14` client tests) and `npm run eval:day26 -- --mock` (`15/15` cases passing), plus `docs/DEPLOYMENT.md` / live deployed URL.
+- **Show:** Terminal running `npm test` (`70` server + `14` client tests) and `npm run eval:day26 -- --mock` (`15/15` cases passing), plus `docs/DEPLOYMENT.md` / live deployed URL.
 - **Say:**
-  > "DocPulse ships with 83 automated tests, a 15-case RAG hallucination and guardrail evaluation suite, secret-hygiene audits, and production configs for MongoDB Atlas, Render, and Vercel. Thirty days, two shipped full-stack products — thanks for following along!"
+  > "DocPulse ships with 84 automated tests, a 15-case RAG hallucination and guardrail evaluation suite, secret-hygiene audits, and production configs for MongoDB Atlas, Render, and Vercel. Thirty days, two shipped full-stack products — thanks for following along!"
 
 ---
 
@@ -58,7 +58,7 @@ What DocPulse includes:
 🛡️ Grounded JSON prompting, zero-LLM low-similarity fallback, bad-input guardrails & post-generation hallucination blocking
 ⚡ Progressive SSE streaming UI + persistent multi-turn Q&A history per user
 💰 Cost controls: user-scoped TTL/LRU caching (`X-Cache: HIT/MISS`), token caps, 24h quotas, rate limiting & `UsageLog` analytics
-🧪 83 automated tests (69 backend + 14 frontend), a 15/15 RAG evaluation suite, secret-hygiene audit & Render/Vercel/Atlas deployment configs
+🧪 84 automated tests (70 backend + 14 frontend), a 15/15 RAG evaluation suite, secret-hygiene audit & Render/Vercel/Atlas deployment configs
 
 What I learned across both projects:
 • Track A gave me rock-solid full-stack fundamentals — reusing its JWT auth, validation, error normalization, and React guard patterns let me move much faster in Track B.
@@ -67,7 +67,7 @@ What I learned across both projects:
 
 Check out the 2-minute demo below and explore the DocPulse codebase on GitHub:
 🔗 GitHub: https://github.com/jainilpatel301208/docpulse-rag
-🌐 Live App: <add-your-vercel-url>
+🌐 Live App: https://docpulse-rag.vercel.app
 
 #ALTABuilder30 #RAG #GenerativeAI #FullStack #MERN #React #NodeJS #MongoDB #BuildInPublic
 ```
