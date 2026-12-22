@@ -4,7 +4,7 @@ const LLM_PROVIDER_PRESETS = {
   gemini: {
     wireFormat: 'gemini',
     baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
-    model: 'gemini-2.0-flash',
+    model: 'gemini-3.8-flash',
     embeddingModel: 'gemini-embedding-001',
   },
   openai: {

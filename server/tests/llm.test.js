@@ -56,7 +56,7 @@ test('getLlmConfig resolves defaults (gemini), trims URLs, and clamps timeoutMs'
   assert.equal(defaults.provider, 'gemini');
   assert.equal(defaults.wireFormat, 'gemini');
   assert.equal(defaults.baseUrl, 'https://generativelanguage.googleapis.com/v1beta');
-  assert.equal(defaults.model, 'gemini-2.0-flash');
+  assert.equal(defaults.model, 'gemini-3.8-flash');
   assert.equal(defaults.configured, false);
   assert.equal(defaults.timeoutMs, 20000);
 
