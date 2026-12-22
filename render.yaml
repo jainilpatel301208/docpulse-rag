@@ -24,6 +24,10 @@ services:
         value: gemini
       - key: LLM_API_KEY
         sync: false
+      - key: LLM_TIMEOUT_MS
+        value: 30000
+      - key: API_TIMEOUT_MS
+        value: 45000
       - key: MAX_CONTEXT_CHARS
         value: 12000
       - key: MAX_COMPLETION_TOKENS

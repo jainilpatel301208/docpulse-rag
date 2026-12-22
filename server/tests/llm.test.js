@@ -135,6 +135,8 @@ test('callLlm formats Gemini and OpenAI requests cleanly', async () => {
   );
   assert.equal(geminiUrl.includes('gem-key-123'), false);
   assert.equal(geminiInit.headers['x-goog-api-key'], 'gem-key-123');
+  const parsedGeminiBody = JSON.parse(geminiInit.body);
+  assert.equal(parsedGeminiBody.generationConfig.thinkingConfig.thinkingLevel, 'LOW');
   assert.equal(geminiRes.text, 'DocPulse Gemini online.');
   assert.equal(geminiRes.usage.totalTokens, 14);
 

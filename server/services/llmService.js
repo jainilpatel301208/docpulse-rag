@@ -77,6 +77,10 @@ function buildGeminiRequest({
     generationConfig.responseMimeType = 'application/json';
   }
 
+  if (/^gemini-3/i.test(model)) {
+    generationConfig.thinkingConfig = { thinkingLevel: 'LOW' };
+  }
+
   const body = {
     contents: [{ role: 'user', parts: [{ text: prompt }] }],
     generationConfig,
@@ -232,45 +236,70 @@ export async function callLlm(
     jsonMode: Boolean(jsonMode),
   });
 
-  const linkedAbort = createLinkedAbortController(resolvedTimeoutMs, externalSignal);
   const startedAt = Date.now();
-
+  const maxAttempts = 2;
   let response;
-  try {
-    response = await fetchImpl(requestSpec.url, {
-      method: 'POST',
-      headers: requestSpec.headers,
-      body: JSON.stringify(requestSpec.body),
-      signal: linkedAbort.signal,
-    });
-  } catch (error) {
-    if (linkedAbort.didExternalAbort()) {
-      throw new LlmServiceError('LLM request aborted due to API request timeout.', 504, 'REQUEST_TIMEOUT');
-    }
-    if (error?.name === 'AbortError' || linkedAbort.didTimeout()) {
+  let payload = null;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    const remainingMs = resolvedTimeoutMs - (Date.now() - startedAt);
+    if (remainingMs <= 0) {
       throw new LlmServiceError(
         `LLM request timed out after ${resolvedTimeoutMs}ms.`,
         504,
         'LLM_TIMEOUT'
       );
     }
-    throw new LlmServiceError(
-      `Unable to reach LLM provider: ${redactSecrets(error?.message || 'Network error', config.apiKey)}`,
-      502,
-      'LLM_NETWORK_ERROR'
-    );
-  } finally {
-    linkedAbort.cleanup();
-  }
 
-  let payload;
-  try {
-    payload = await response.json();
-  } catch {
-    payload = null;
-  }
+    const linkedAbort = createLinkedAbortController(remainingMs, externalSignal);
+    try {
+      response = await fetchImpl(requestSpec.url, {
+        method: 'POST',
+        headers: requestSpec.headers,
+        body: JSON.stringify(requestSpec.body),
+        signal: linkedAbort.signal,
+      });
+    } catch (error) {
+      if (linkedAbort.didExternalAbort()) {
+        throw new LlmServiceError('LLM request aborted due to API request timeout.', 504, 'REQUEST_TIMEOUT');
+      }
+      if (error?.name === 'AbortError' || linkedAbort.didTimeout()) {
+        throw new LlmServiceError(
+          `LLM request timed out after ${resolvedTimeoutMs}ms.`,
+          504,
+          'LLM_TIMEOUT'
+        );
+      }
+      throw new LlmServiceError(
+        `Unable to reach LLM provider: ${redactSecrets(error?.message || 'Network error', config.apiKey)}`,
+        502,
+        'LLM_NETWORK_ERROR'
+      );
+    } finally {
+      linkedAbort.cleanup();
+    }
 
-  if (!response.ok) {
+    try {
+      payload = await response.json();
+    } catch {
+      payload = null;
+    }
+
+    if (response.ok) {
+      break;
+    }
+
+    const canRetryTransient =
+      response.status === 503 &&
+      attempt < maxAttempts &&
+      resolvedTimeoutMs - (Date.now() - startedAt) > 1500 &&
+      !externalSignal?.aborted;
+
+    if (canRetryTransient) {
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      continue;
+    }
+
     const upstreamMsg =
       payload?.error?.message || payload?.message || `Provider returned HTTP ${response.status}`;
     throw new LlmServiceError(
